@@ -86,13 +86,26 @@ def evaluate_emotion(clips: list[dict], seg_results: dict, labels: list[str] = L
     """Score the reference readers on clip-level blendshape summaries."""
     rows = [c for c in clips if c["name"] in seg_results and seg_results[c["name"]]["blendshape_mean"]]
     keys = sorted({k for c in rows for k in seg_results[c["name"]]["blendshape_mean"]})
-    neutral_mean: dict[str, dict] = {}
-    by_actor = defaultdict(list)
+    # Each actor's neutral reference, leaving the clip being scored out of its own reference
+    # (otherwise a neutral clip is compared with itself and looks easier than it is).
+    n_sum: dict[str, dict] = defaultdict(lambda: defaultdict(float))
+    n_cnt: Counter = Counter()
     for c in rows:
         if c["emotion"] == "neutral":
-            by_actor[c["actor"]].append(seg_results[c["name"]]["blendshape_mean"])
-    for a, lst in by_actor.items():
-        neutral_mean[a] = {k: float(np.mean([d.get(k, 0.0) for d in lst])) for k in keys}
+            n_cnt[c["actor"]] += 1
+            for k in keys:
+                n_sum[c["actor"]][k] += seg_results[c["name"]]["blendshape_mean"].get(k, 0.0)
+
+    def neutral_ref(c) -> dict | None:
+        cnt, tot = n_cnt[c["actor"]], n_sum.get(c["actor"])
+        own = seg_results[c["name"]]["blendshape_mean"] if c["emotion"] == "neutral" else None
+        if own is not None:
+            cnt -= 1
+        if not cnt or tot is None:
+            return None
+        return {k: (tot[k] - (own.get(k, 0.0) if own else 0.0)) / cnt for k in keys}
+
+    refs = {c["name"]: neutral_ref(c) for c in rows}
 
     y = [c["emotion"] for c in rows]
     groups = [c["actor"] for c in rows]
@@ -101,7 +114,7 @@ def evaluate_emotion(clips: list[dict], seg_results: dict, labels: list[str] = L
     res["rule_reader_raw"] = metrics.multiclass_report(y, raw_pred, labels)
 
     def rel(c):
-        nm = neutral_mean.get(c["actor"], {})
+        nm = refs[c["name"]] or {}
         return {k: seg_results[c["name"]]["blendshape_p90"].get(k, 0.0) - nm.get(k, 0.0) for k in keys}
 
     rel_pred = [rule_reader(rel(c), labels, neutral_threshold=0.06) for c in rows]
@@ -114,7 +127,7 @@ def evaluate_emotion(clips: list[dict], seg_results: dict, labels: list[str] = L
         res["learned_reader_heldout_actors"] = metrics.multiclass_report(y, pred, labels)
         Xr = np.stack([feature_vector(seg_results[c["name"]]["blendshape_mean"],
                                       seg_results[c["name"]]["blendshape_p90"], keys,
-                                      neutral_mean.get(c["actor"])) for c in rows])
+                                      refs[c["name"]]) for c in rows])
         pred_r = grouped_cv_predict(Xr, y, groups)
         res["learned_reader_vs_own_neutral"] = metrics.multiclass_report(y, pred_r, labels)
         ci = metrics.bootstrap_ci(lambda a, b: float(np.mean(a == b)), np.asarray(y),
