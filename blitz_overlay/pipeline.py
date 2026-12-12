@@ -1,15 +1,18 @@
 """Per-connection live pipeline: feature frame -> consensus payload (spec §3)."""
 from __future__ import annotations
 
+import threading
 import uuid
 from pathlib import Path
 
+from blitz_overlay.affect import AffectTracker
 from blitz_overlay.bell import BellController, map_sensitivity
 from blitz_overlay.calibration_status import compute_calibration
 from blitz_overlay.consensus import ConsensusBuilder
 from blitz_overlay.content.fusion import fuse_turn
 from blitz_overlay.content.judge import ContentJudge, StubContentJudge
 from blitz_overlay.content.timeline import TimelineBuffer
+from blitz_overlay.cues.affect import AFFECT_DETECTORS
 from blitz_overlay.cues.audio import AUDIO_DETECTORS
 from blitz_overlay.cues.linguistic import LINGUISTIC_DETECTORS
 from blitz_overlay.cues.physio import RppgHeartRate
@@ -17,6 +20,7 @@ from blitz_overlay.cues.visual import VISUAL_DETECTORS
 from blitz_overlay.logger import PredictionLogger
 from blitz_overlay.schemas import Consensus, CueRow, FeatureFrame
 from blitz_overlay.synchrony import SynchronyDetector
+from blitz_overlay.voice_emotion import VoiceEmotionAnalyzer
 from core.calibration import RollingBaseline
 from core.fusion.bayesian_fusion import fuse_by_family
 
@@ -26,13 +30,15 @@ EMIT_EVERY_MS = 100  # throttle consensus emission to ~10 Hz
 class OverlaySession:
     def __init__(self, gate_threshold: float = 0.65, baseline_seconds: int = 90,
                  fps: float = 30.0, log_dir: str | Path = "logs",
-                 content_judge: ContentJudge | None = None):
+                 content_judge: ContentJudge | None = None,
+                 voice_emotion: VoiceEmotionAnalyzer | None = None):
         self.session_id = uuid.uuid4().hex[:12]
         self.detectors = (
             [cls() for cls in VISUAL_DETECTORS]
             + [cls() for cls in AUDIO_DETECTORS]
             + [cls() for cls in LINGUISTIC_DETECTORS]
             + [RppgHeartRate(fps=fps)]
+            + [cls() for cls in AFFECT_DETECTORS]
         )
         self.baseline = RollingBaseline(baseline_seconds=baseline_seconds)
         self.consensus = ConsensusBuilder(gate_threshold=gate_threshold)
@@ -47,6 +53,11 @@ class OverlaySession:
         self.timeline = TimelineBuffer()
         self.content_judge: ContentJudge = content_judge or StubContentJudge()
         self._turn_history: list[dict] = []
+        # Emotion readout (non-voting) + optional speech-emotion model.
+        self.affect = AffectTracker()
+        self.voice_emotion = voice_emotion
+        self._voice_lock = threading.Lock()
+        self._voice_pending: dict | None = None
         # Active-calibration (hard gate): completes only when every producing cue has a base.
         self._det_meta = [(d.cue_id, d.family, d.cue_id.split(".")[-1]) for d in self.detectors]
         self._calib_target = baseline_seconds
@@ -100,6 +111,16 @@ class OverlaySession:
             else:
                 self._last_transcript_seq = seq
 
+        # A fresh voice-emotion result is consumed by exactly one frame (one sample per utterance).
+        # Held while no face is visible so the vocal cue never loses an utterance.
+        frame.voice_affect = self._take_voice_result() if frame.face_present else None
+        if frame.voice_affect is not None:
+            self.affect.update_voice(frame.ts, frame.voice_affect.get("probs"),
+                                     frame.voice_affect.get("model", ""))
+        if frame.face_present:
+            self.affect.update_face(frame.ts, frame.affect)
+        affect = self.affect.snapshot(frame.ts, voice_enabled=self.voice_emotion is not None)
+
         if not frame.face_present:
             convergence = self.synchrony.update(frame.ts, [])
             bell = self.bell.update(frame.ts, convergence, 0.0)
@@ -110,7 +131,7 @@ class OverlaySession:
                 cues=[], calibrating=calibrating, ts=frame.ts,
                 regions=self.regions, message="No subject detected — cues paused.",
                 cue_rows=self._build_cue_rows({}, set()),
-                convergence=convergence, bell=bell, calibration=calibration)
+                convergence=convergence, bell=bell, calibration=calibration, affect=affect)
             self._last_consensus = out
             self.logger.log(out, baseline_mode=self.baseline.mode)
             return out
@@ -159,10 +180,29 @@ class OverlaySession:
             cues=cues, calibrating=calibrating, ts=frame.ts,
             regions=self.regions,
             online_families=online_families, family_activity=family_activity,
-            cue_rows=cue_rows, convergence=convergence, bell=bell, calibration=calibration)
+            cue_rows=cue_rows, convergence=convergence, bell=bell, calibration=calibration,
+            affect=affect)
         self._last_consensus = out
         self.logger.log(out, baseline_mode=self.baseline.mode)
         return out
+
+    def analyze_voice(self, pcm_b64: str, sample_rate: int) -> dict | None:
+        """Run the optional speech-emotion model on one chunk (call off the event loop).
+
+        The result is queued and attached to the next processed frame. Audio is never stored.
+        """
+        if self.voice_emotion is None:
+            return None
+        result = self.voice_emotion.analyze(pcm_b64, sample_rate)
+        if result is not None:
+            with self._voice_lock:
+                self._voice_pending = result
+        return result
+
+    def _take_voice_result(self) -> dict | None:
+        with self._voice_lock:
+            pending, self._voice_pending = self._voice_pending, None
+        return pending
 
     def judge_turn(self, question: str, answer: str, t0: int, t1: int) -> dict:
         """Content-first verdict for one Q&A turn, fused with the cue activity in [t0, t1]."""

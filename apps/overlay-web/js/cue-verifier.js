@@ -4,14 +4,13 @@
  * convergence summary. It leads with CHANNELS (independent families) — the honest convergence
  * signal — not the raw cue count, which inflates with correlated face cues.
  */
-const STATUS_COLORS = {
-  CALIBRATING: "#5b8def", CLEAR: "#28c76f", WATCH: "#ff9f43", FLAG: "#ea5455",
-};
+import { palette } from "./theme.js";
+
 const VERDICT_TEXT = {
-  CALIBRATING: "Calibrating baseline…",
+  CALIBRATING: "Learning this person's baseline…",
   CLEAR: "No deception pattern",
   WATCH: "Deception-pattern risk rising",
-  FLAG: "⚠ HIGH deception-pattern risk",
+  FLAG: "High deception-pattern risk",
 };
 
 export class CueVerifier {
@@ -21,15 +20,16 @@ export class CueVerifier {
   }
 
   setConsensus(c) {
-    const color = STATUS_COLORS[c.status] || "#888";
+    const P = palette();
+    const color = P.status[c.status] || P.gray;
     this.verdict.textContent = VERDICT_TEXT[c.status] || c.status;
     this.verdict.style.color = color;
 
     const cv = c.convergence || {};
-    const burst = cv.burst ? " · BURST" : "";
+    const burst = cv.burst ? " · burst" : "";
     // Channels first (honest convergence); raw cue count is secondary.
     this.convergence.textContent =
       `${cv.n_families || 0} channels · ${cv.n_lit || 0} cues firing${burst}`;
-    this.convergence.style.color = cv.burst ? "#ea5455" : "#7d8da3";
+    this.convergence.style.color = cv.burst ? P.red : "";
   }
 }

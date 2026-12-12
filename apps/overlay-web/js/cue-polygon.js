@@ -8,9 +8,9 @@
  * cue_rows {cue_id, family, z, lit} · convergence {n_lit, n_families, burst} · bell {ringing}.
  * No engine changes; scales from today's 22 cues toward ~300 (near-circle, labels drop off).
  */
-const STATUS_COLORS = { CALIBRATING: "#5b8def", CLEAR: "#28c76f", WATCH: "#ff9f43", FLAG: "#ea5455" };
+import { alpha, fitCanvas, palette } from "./theme.js";
+
 const FAMILY_ORDER = ["visual", "audio", "linguistic", "physio"];
-const FAMILY_COLORS = { visual: "#5b8def", audio: "#28c76f", linguistic: "#ff9f43", physio: "#ea5455" };
 const FAMILY_ABBR = { visual: "V", audio: "A", linguistic: "L", physio: "P", cbca: "C", body: "B" };
 const SYNC_BRIGHT = 5;   // centre is fully bright at >= this many cues lit together
 const LABEL_MAX = 40;    // show vertex labels only when there are at most this many cues
@@ -116,30 +116,23 @@ export class CuePolygon {
   }
 
   _draw() {
-    const cv = this.canvas;
-    const cssW = cv.clientWidth || 300;
-    const cssH = cv.clientHeight || 300;
-    if (cv.width !== cssW) cv.width = cssW;
-    if (cv.height !== cssH) cv.height = cssH;
-    const ctx = this.ctx;
-    const W = cssW;
-    const H = cssH;
+    const { ctx, w: W, h: H } = fitCanvas(this.canvas, 300, 300);
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = "#0b0f14";
-    ctx.fillRect(0, 0, W, H);
+    const P = palette();
+    const FAMILY_COLORS = P.family;
 
     const order = this._order;
     const cx = W / 2;
     const cy = H / 2 + 6;
     const R = Math.min(W, H) * 0.40;
     const status = this._c ? this._c.status : "CALIBRATING";
-    const color = STATUS_COLORS[status] || "#5b8def";
+    const color = P.status[status] || P.blue;
 
     if (!order || !order.length) {
-      ctx.fillStyle = "#5b6675";
-      ctx.font = "11px monospace";
+      ctx.fillStyle = P.tertiary;
+      ctx.font = `500 13px ${P.font}`;
       ctx.textAlign = "center";
-      ctx.fillText("waiting for cue stream…", cx, cy);
+      ctx.fillText("Waiting for the cue stream…", cx, cy);
       ctx.textAlign = "left";
       return;
     }
@@ -152,7 +145,7 @@ export class CuePolygon {
     ctx.beginPath();
     for (let i = 0; i < N; i++) { const p = vert(i); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
     ctx.closePath();
-    ctx.strokeStyle = "rgba(58,74,92,0.5)";
+    ctx.strokeStyle = P.grid;
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -162,7 +155,7 @@ export class CuePolygon {
       const lit = this._lit[o.cue_id] || 0;
       if (lit < 0.04) continue;
       const v = vert(i);
-      const fam = FAMILY_COLORS[o.family] || "#888";
+      const fam = FAMILY_COLORS[o.family] || P.gray;
       ctx.strokeStyle = this._a(fam, 0.10 + 0.25 * lit);
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -191,14 +184,14 @@ export class CuePolygon {
       const v = vert(i);
       this._verts.push({ x: v.x, y: v.y, o });
       const lit = this._lit[o.cue_id] || 0;
-      const fam = FAMILY_COLORS[o.family] || "#888";
+      const fam = FAMILY_COLORS[o.family] || P.gray;
       ctx.beginPath();
       ctx.arc(v.x, v.y, lit > 0.05 ? 2.5 + lit * 3 : 2, 0, Math.PI * 2);
       ctx.fillStyle = this._a(fam, lit > 0.05 ? 0.95 : 0.4);
       ctx.fill();
       if (N <= LABEL_MAX) {
         const la = ang(i);
-        ctx.font = "8px monospace";
+        ctx.font = `500 9px ${P.font}`;
         ctx.fillStyle = this._a(fam, 0.4 + 0.5 * lit);
         ctx.fillText(o.abbr, v.x + Math.cos(la) * 12, v.y + Math.sin(la) * 12);
       }
@@ -211,7 +204,7 @@ export class CuePolygon {
     const conv = this._c && this._c.convergence ? this._c.convergence : {};
     const ringing = this._c && this._c.bell && this._c.bell.ringing;
     const hot = conv.burst || ringing;
-    const cCol = hot ? "#ea5455" : color;
+    const cCol = hot ? P.red : color;
     const pulse = ringing ? (0.6 + 0.4 * Math.sin(this._pulse)) : 1;
     const cr = R * 0.10 + glow * R * 0.34 * pulse;
     if (glow > 0.02 || ringing) {
@@ -230,17 +223,12 @@ export class CuePolygon {
     ctx.fill();
 
     // top readout: how many cues / channels firing together right now
-    ctx.font = "bold 11px monospace";
+    ctx.font = `600 12px ${P.font}`;
     ctx.fillStyle = this._a(cCol, 0.6 + 0.4 * glow);
     ctx.textAlign = "center";
     ctx.fillText(`${conv.n_families || 0} channels · ${conv.n_lit || 0} cues`, cx, 13);
     ctx.textAlign = "left";
   }
 
-  _a(hex, al) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, al)).toFixed(3)})`;
-  }
+  _a(color, al) { return alpha(color, al); }
 }

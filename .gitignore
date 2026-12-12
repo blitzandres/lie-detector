@@ -12,3 +12,7 @@ __pycache__/
 # Local config & prediction logs (never commit biometric-derived data)
 .env
 logs/
+
+# Downloaded model weights (fetched at runtime, never committed)
+models/
+*.onnx

@@ -2,12 +2,20 @@
 
 Real-time "AI-vision" deception **overlay** that runs entirely on your machine. The browser
 captures your webcam + mic and runs MediaPipe, rPPG sampling, audio feature extraction, and
-(optionally) live transcription; a local Python engine detects **40 cues across 4 voting
-families** (29 visual · 3 audio · 7 linguistic · 1 physio), fuses them by family with a
+(optionally) live transcription; a local Python engine detects **42 cues across 4 voting
+families** (30 visual · 4 audio · 7 linguistic · 1 physio), fuses them by family with a
 two-gate consensus, and draws a telestrator, consensus panel, deforming **enneagram** (family
 view), and radial **Cue Polygon** (per-cue synchrony view). **Raw video never leaves your
 device** — only tiny feature vectors reach the engine over a localhost WebSocket. GitHub
 stores the code and runs CI; it never runs the live app.
+
+Alongside the cues, an on-device **emotion model** (HSEmotion) reads the face as happy, sad,
+surprised, angry, afraid, disgusted, contemptuous or neutral, plus pleasantness and energy, and
+an optional voice model (emotion2vec+) reads the voice. The emotion card shows the reading and
+whether face and voice agree; the emotion itself never votes. See [EMOTION.md](EMOTION.md).
+
+The interface follows your system's light or dark mode; the Auto / Light / Dark switch in the
+top bar overrides it and is remembered.
 
 On top of the cue engine sits an optional **content engine**: a local Ollama LLM judges each
 Q&A answer for content-pattern markers (consistency, richness, verifiability, evasion) and
@@ -55,12 +63,19 @@ cp .env.example .env
 
 No API keys are needed — all fusion is local math.
 
+| Variable | Default | What it does |
+|---|---|---|
+| `BLITZ_OVERLAY_FACE_EMOTION` | `1` | Face emotion model in the browser (`0` turns it off) |
+| `BLITZ_OVERLAY_MODELS_DIR` | `models` | Where `blitz-overlay --fetch-models` caches the face model for offline use |
+| `BLITZ_OVERLAY_VOICE_EMOTION` | off | `emotion2vec` turns on the voice emotion model (needs `pip install -e ".[emotion]"`) |
+
 ## Tests
 
 ```bash
 pip install -e ".[dev]"
 python -m ruff check .
 python -m pytest -q
+node --test tests/web/*.test.mjs   # browser-side emotion helpers (Node 22+)
 ```
 
 Includes a deterministic replay test that drives the engine to a two-gate FLAG from a
@@ -70,7 +85,10 @@ synthetic feature stream — no camera required.
 
 The browser samples only blendshape coefficients, head pose, a few landmark-derived scalars,
 and mean ROI colors for rPPG. The engine logs only derived decisions (status, posterior,
-per-family contributions, cue z-scores) to `logs/` — never raw biometric. `logs/` and `.env`
+per-family contributions, cue z-scores) to `logs/` — never raw biometric. The face emotion
+model runs in the browser and sends only 10 numbers per reading; emotion readings are not
+logged. Voice emotion, when on, sends short speech chunks to the local engine only, which
+analyzes them in memory and never stores them. `logs/` and `.env`
 are gitignored.
 
 ## Tuning the demo

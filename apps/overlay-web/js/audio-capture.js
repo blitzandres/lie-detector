@@ -54,6 +54,7 @@ export class AudioCapture {
 
       const source = this._ctx.createMediaStreamSource(stream);
       source.connect(this._analyser);
+      this._source = source;   // exposed via tap() for the optional voice-emotion stream
 
       this._timeBuf = new Float32Array(this._analyser.fftSize);
       this._freqBuf = new Float32Array(this._analyser.frequencyBinCount);
@@ -65,6 +66,11 @@ export class AudioCapture {
       console.warn("[AudioCapture] Mic unavailable:", err.message);
       this.available = false;
     }
+  }
+
+  /** {ctx, source} for an extra audio consumer (opt-in voice emotion), or null. */
+  tap() {
+    return this.available && this._source ? { ctx: this._ctx, source: this._source } : null;
   }
 
   /** Return latest feature snapshot. All values are 0 when unavailable. */
