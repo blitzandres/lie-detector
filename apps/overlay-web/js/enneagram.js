@@ -3,21 +3,23 @@
 // points 7-9 = meta (Synchrony, Consensus, Trust). The Cue Polygon is the per-cue
 // view; this is the family-level view. Pull = continuous activity + strongest cue z
 // (NEVER gated by risk — risk drives fill/tone only).
-const STATUS_COLORS = {
-  CALIBRATING: "#5b8def", CLEAR: "#28c76f", WATCH: "#ff9f43", FLAG: "#ea5455",
-};
-// Family accents match cue-polygon.js FAMILY_COLORS; meta points get their own.
-const SLOT_COLORS = [
-  "#5b8def", // 1 visual
-  "#28c76f", // 2 audio
-  "#ff9f43", // 3 linguistic
-  "#ea5455", // 4 physio
-  "#b07cf7", // 5 content (Q&A engine)
-  "#3a4a5c", // 6 body — reserved, dim until the family ships
-  "#e6c94c", // 7 synchrony
-  "#e8edf4", // 8 consensus
-  "#7d8da3", // 9 trust
-];
+import { alpha, fitCanvas, palette } from "./theme.js";
+
+// Family accents match cue-polygon.js (theme.js palette().family); meta points get their own.
+// Resolved per frame so light/dark mode switches instantly.
+function slotColors(p) {
+  return [
+    p.family.visual,      // 1 visual
+    p.family.audio,       // 2 audio
+    p.family.linguistic,  // 3 linguistic
+    p.family.physio,      // 4 physio
+    p.purple,             // 5 content (Q&A engine)
+    p.gray,               // 6 body — reserved, dim until the family ships
+    p.yellow,             // 7 synchrony
+    p.indigo,             // 8 consensus
+    p.gray,               // 9 trust
+  ];
+}
 const SLOT_LABELS = ["VIS", "AUD", "LING", "PHY", "CNT", "BODY", "SYN", "CON", "TRU"];
 const SLOT_FAMILY = ["visual", "audio", "linguistic", "physio", null, "body", null, null, null];
 const INNER_LINES = [
@@ -114,22 +116,21 @@ export class Enneagram {
   }
 
   _draw() {
-    const { canvas, ctx } = this;
-    const W = canvas.width, H = canvas.height;
+    const { ctx, w: W, h: H } = fitCanvas(this.canvas, 300, 300);
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = "#0b0f14";
-    ctx.fillRect(0, 0, W, H);
+    const P = palette();
+    const SLOT_COLORS = slotColors(P);
     const cx = W / 2, cy = H / 2 - 10;
     const baseR = Math.min(W, H) * 0.34;
-    const statusColor = STATUS_COLORS[this._statusCur] || "#5b8def";
+    const statusColor = P.status[this._statusCur] || P.blue;
     const risk = this._riskCur;
     const pts = this._points(cx, cy, baseR);
 
     if (this._flagCur) {
       const pulse = 0.5 + 0.5 * Math.sin(this._phase * 2.4);
       const grad = ctx.createRadialGradient(cx, cy, baseR * 0.3, cx, cy, baseR * 1.45);
-      grad.addColorStop(0, "rgba(234,84,85,0)");
-      grad.addColorStop(1, `rgba(234,84,85,${0.3 * pulse})`);
+      grad.addColorStop(0, alpha(P.red, 0));
+      grad.addColorStop(1, alpha(P.red, 0.3 * pulse));
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(cx, cy, baseR * 1.5, 0, Math.PI * 2); ctx.fill();
     }
@@ -139,15 +140,15 @@ export class Enneagram {
       const [a, b] = INNER_LINES[li];
       const lit = this._lineLight[li];
       ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y);
-      ctx.strokeStyle = this._alpha(lit > 0.15 ? statusColor : "#3a4a5c", 0.12 + lit * 0.5);
+      ctx.strokeStyle = this._alpha(lit > 0.15 ? statusColor : P.gray, 0.18 + lit * 0.5);
       ctx.lineWidth = 1 + lit * 1.5;
       ctx.stroke();
     }
     // Triangle 3-6-9 — the two-gate
     for (const [a, b] of TRIANGLE) {
       ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y);
-      ctx.strokeStyle = this._alpha(this._triLight > 0.1 ? "#ea5455" : "#3a4a5c",
-        0.15 + this._triLight * 0.7);
+      ctx.strokeStyle = this._alpha(this._triLight > 0.1 ? P.red : P.gray,
+        0.2 + this._triLight * 0.7);
       ctx.lineWidth = 1 + this._triLight * 2;
       ctx.stroke();
     }
@@ -187,17 +188,17 @@ export class Enneagram {
       ctx.fillStyle = this._alpha(col, offline ? 0.25 : 0.5 + pull * 0.5);
       ctx.fill();
       const ang = this._angle(i);
-      ctx.font = i === maxIdx && pull > 0.15 ? "bold 9px monospace" : "8px monospace";
+      ctx.font = i === maxIdx && pull > 0.15 ? `600 10px ${P.font}` : `500 9px ${P.font}`;
       ctx.fillStyle = this._alpha(col, offline ? 0.3 : 0.55 + pull * 0.45);
       ctx.textAlign = "center";
       ctx.fillText(SLOT_LABELS[i], p.x + Math.cos(ang) * 16, p.y + Math.sin(ang) * 16 + 3);
       ctx.textAlign = "left";
     }
 
-    ctx.font = "11px monospace";
-    ctx.fillStyle = "#7d8da3";
+    ctx.font = `500 11px ${P.font}`;
+    ctx.fillStyle = P.secondary;
     ctx.textAlign = "center";
-    ctx.fillText(`RISK  ${Math.round(risk * 100)}%`, cx, H - 8);
+    ctx.fillText(`Risk ${Math.round(risk * 100)}%`, cx, H - 8);
     ctx.textAlign = "left";
   }
 
@@ -224,10 +225,5 @@ export class Enneagram {
     return pts;
   }
 
-  _alpha(hex, a) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
-  }
+  _alpha(color, a) { return alpha(color, a); }
 }

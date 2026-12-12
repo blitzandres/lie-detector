@@ -6,7 +6,7 @@
  * knows exactly which channels still need to be fed (talk, hold still, face the light).
  */
 const FAM_ORDER = ["visual", "audio", "linguistic", "physio"];
-const FAM_LABEL = { visual: "VISUAL", audio: "AUDIO", linguistic: "LINGUISTIC", physio: "PHYSIO" };
+const FAM_LABEL = { visual: "Face", audio: "Voice", linguistic: "Words", physio: "Pulse" };
 const HINTS = {
   visual: "look at the camera",
   audio: "speak to calibrate",
@@ -50,7 +50,7 @@ export class Calibration {
     this.el.innerHTML = "";
     const head = document.createElement("div");
     head.className = "calib-head";
-    head.innerHTML = 'CALIBRATING BASELINE <span class="calib-pct">0%</span>';
+    head.innerHTML = '<span>Learning your baseline</span> <span class="calib-pct">0%</span>';
     this._pct = head.querySelector(".calib-pct");
 
     const barWrap = document.createElement("div");

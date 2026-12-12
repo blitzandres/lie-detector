@@ -19,7 +19,8 @@ class ConsensusBuilder:
               message: str = "",
               online_families: set[str] | None = None,
               family_activity: dict[str, float] | None = None,
-              cue_rows=None, convergence=None, bell=None, calibration=None) -> Consensus:
+              cue_rows=None, convergence=None, bell=None, calibration=None,
+              affect=None) -> Consensus:
         fused = fuse_by_family(cues)
         gate = two_gate(fused, threshold=self.gate_threshold)
         risk = fused["posterior"]
@@ -76,4 +77,5 @@ class ConsensusBuilder:
             bell=bell or {},
             calibration=calibration or {},
             message=message,
+            affect=affect or {},
         )

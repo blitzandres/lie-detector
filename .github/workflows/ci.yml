@@ -18,3 +18,8 @@ jobs:
         run: python -m ruff check .
       - name: Pytest
         run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Web unit tests
+        run: node --test tests/web/*.test.mjs

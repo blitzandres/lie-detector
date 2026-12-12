@@ -22,7 +22,7 @@ export class QaPanel {
 
   _startAnswer() {
     this._answerStartTs = this.getClock();
-    this.els.start.textContent = "● answering…";
+    this.els.start.textContent = "Answering…";
   }
 
   _judge() {
@@ -30,8 +30,8 @@ export class QaPanel {
     const t1 = this.getClock();
     const answer = this.els.answer.value.trim() || this.getTranscript();
     this.ws.send({ type: "turn", question: this.els.question.value, answer, t0, t1 });
-    this.els.verdict.textContent = "judging…";
-    this.els.start.textContent = "start answer";
+    this.els.verdict.textContent = "Judging…";
+    this.els.start.textContent = "Start answer";
     this._answerStartTs = null;
   }
 
@@ -47,7 +47,7 @@ export class QaPanel {
         ? `<br><span class="qa-scores">consistency ${fmt(s.consistency)} · richness ${fmt(s.richness_rm)} · ` +
           `verifiable ${fmt(s.verifiability)} · relevant ${fmt(s.relevance)}</span>` +
           (flagged ? `<br><span class="qa-flagged">${flagged}</span>` : "")
-        : `<br><span class="qa-flagged">content layer offline — install/run Ollama for content analysis</span>`);
+        : `<br><span class="qa-flagged">Content analysis is off. Run Ollama locally to turn it on.</span>`);
   }
 }
 

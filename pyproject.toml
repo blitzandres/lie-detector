@@ -22,6 +22,8 @@ dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
 research = ["py-feat>=0.6.2", "opencv-python>=4.9"]
 # Offline video backtest (backtest/): browser-equivalent extraction + scoring. Needs ffmpeg on PATH.
 backtest = ["mediapipe>=0.10.18", "opencv-python-headless>=4.9", "scikit-learn>=1.4"]
+# Optional live voice-emotion (emotion2vec+ via FunASR). Heavy: pulls PyTorch.
+emotion = ["funasr>=1.2", "torch>=2.2", "torchaudio>=2.2", "modelscope>=1.20"]
 
 [project.scripts]
 blitz = "blitz_engine.cli:main"

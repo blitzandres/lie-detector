@@ -18,6 +18,16 @@ def _load_dotenv(path: str = ".env") -> None:
         os.environ.setdefault(key.strip(), value.strip())
 
 
+# Face-emotion model (HSEmotion enet_b0_8_va_mtl, Apache-2.0 code). The browser downloads it at
+# runtime; weights are never committed. `blitz-overlay --fetch-models` caches it locally instead.
+FACE_EMOTION_MODEL_FILE = "enet_b0_8_va_mtl.onnx"
+FACE_EMOTION_MODEL_URL = (
+    "https://raw.githubusercontent.com/HSE-asavchenko/face-emotion-recognition/main/"
+    "models/affectnet_emotions/onnx/enet_b0_8_va_mtl.onnx"
+)
+FACE_EMOTION_MODEL_SHA256 = "c43e056ad388d4a8dc911832b8291435b2af537f967e5870ebd731574ec7e812"
+
+
 @dataclass
 class OverlayConfig:
     host: str = "127.0.0.1"
@@ -26,6 +36,9 @@ class OverlayConfig:
     baseline_seconds: int = 90
     open_browser: bool = True
     log_dir: str = "logs"
+    face_emotion: bool = True
+    face_emotion_model_url: str = FACE_EMOTION_MODEL_URL
+    models_dir: str = "models"
 
     @classmethod
     def from_env(cls) -> OverlayConfig:
@@ -37,4 +50,7 @@ class OverlayConfig:
             baseline_seconds=int(os.environ.get("BLITZ_OVERLAY_BASELINE_SECONDS", "90")),
             open_browser=os.environ.get("BLITZ_OVERLAY_OPEN_BROWSER", "1") == "1",
             log_dir=os.environ.get("BLITZ_OVERLAY_LOG_DIR", "logs"),
+            face_emotion=os.environ.get("BLITZ_OVERLAY_FACE_EMOTION", "1") == "1",
+            face_emotion_model_url=os.environ.get("BLITZ_OVERLAY_FACE_EMOTION_MODEL_URL", FACE_EMOTION_MODEL_URL),
+            models_dir=os.environ.get("BLITZ_OVERLAY_MODELS_DIR", "models"),
         )

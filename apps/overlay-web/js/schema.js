@@ -1,5 +1,5 @@
 // Mirror of blitz_overlay/schemas.py — keep SCHEMA_VERSION in sync.
-export const SCHEMA_VERSION = "1.0";
+export const SCHEMA_VERSION = "1.1";
 
 // Blendshape coefficient names we forward (MediaPipe FaceLandmarker, 52 categories).
 export const USED_BLENDSHAPES = [
