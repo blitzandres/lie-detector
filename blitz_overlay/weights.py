@@ -8,7 +8,7 @@ they must not move these weights.
 
 from __future__ import annotations
 
-WEIGHT_SET_VERSION = "step2-2026-07-02"
+WEIGHT_SET_VERSION = "affect-2026-12-12"
 
 # cue_id -> {effect_size_d, reliability_tier(1 strong..4 anchor), family, region, citation}
 CUE_WEIGHTS: dict[str, dict] = {
@@ -271,6 +271,15 @@ CUE_WEIGHTS: dict[str, dict] = {
     "visual.microexpression_burst": {
         "effect_size_d": 0.20, "reliability_tier": 4, "family": "visual", "region": "head",
         "citation": "Micro-expression onset proxy — HONEST caveat: low base rates and modest real-world effect sizes (Porter & ten Brinke 2008); weighted low by design.",
+    },
+    # Affect step — cues derived from the emotion models (spec: docs/EMOTION.md). Weighted low.
+    "visual.masked_affect": {
+        "effect_size_d": 0.20, "reliability_tier": 4, "family": "visual", "region": "mouth",
+        "citation": "Porter & ten Brinke 2008 (Psychol Sci) — masked/falsified expressions leak the felt emotion; smile with model-read negative affect. HONEST caveat: modest effects, low base rate; weighted low by design.",
+    },
+    "audio.vocal_negative_affect": {
+        "effect_size_d": 0.26, "reliability_tier": 4, "family": "audio", "region": "mouth",
+        "citation": "DePaulo et al. 2003 — vocal tension d~0.26 / nervous-tense d~0.27; negative-emotion share from emotion2vec+ speech-emotion model, person-relative.",
     },
 }
 

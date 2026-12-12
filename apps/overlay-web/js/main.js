@@ -11,12 +11,20 @@ import { BellPlayer } from "./bell.js";
 import { CuePolygon } from "./cue-polygon.js";
 import { Calibration } from "./calibration.js";
 import { QaPanel } from "./qa-panel.js";
+import { ThemeController } from "./theme.js";
+import { FaceEmotion } from "./emotion-face.js";
+import { VoiceStream } from "./voice-stream.js";
+import { EmotionPanel } from "./emotion-panel.js";
+
+const $ = (id) => document.getElementById(id);
+new ThemeController([...document.querySelectorAll('.segmented[aria-label="Appearance"] button')]);
 
 const video = document.getElementById("cam");
 const canvas = document.getElementById("overlay");
 const panel = {
   status: document.getElementById("status"),
   risk: document.getElementById("risk-fill"),
+  riskValue: document.getElementById("risk-value"),
   agree: document.getElementById("agree"),
   message: document.getElementById("message"),
   voters: document.getElementById("voters"),
@@ -49,6 +57,17 @@ const bellPlayer = new BellPlayer();
 const cuePolygon = new CuePolygon(document.getElementById("cue-polygon"));
 const calibration = new Calibration(document.getElementById("calibration"));
 const trustEl = document.getElementById("trust");
+const connEl = $("conn");
+
+// Emotion reading: face model runs in the browser; voice model (optional) runs on the engine.
+const faceEmotion = new FaceEmotion();
+const emotionPanel = new EmotionPanel({
+  label: $("emo-label"), sub: $("emo-sub"), orb: $("emo-orb"), bars: $("emo-bars"),
+  map: $("mood-map"), voice: $("emo-voice"), agree: $("emo-agree"),
+  chip: $("emo-chip"), chipLabel: $("emo-chip-label"), chipDot: $("emo-chip-dot"),
+});
+faceEmotion.onState = (s) => emotionPanel.setModelState(s);
+let voiceStream = null;
 let _sensitivity = 0;
 document.getElementById("sens").addEventListener("input", (e) => {
   _sensitivity = parseFloat(e.target.value);
@@ -63,12 +82,19 @@ const ws = new WsClient(wsUrl, (c) => {
   cueVerifier.setConsensus(c);
   cuePolygon.setConsensus(c);
   calibration.setConsensus(c);
+  emotionPanel.setAffect(c.affect);
   bellPlayer.handle(c.bell);
   enneagram.setTrust(bellPlayer.trust());
   trustEl.textContent =
-    `trust: ${Math.round(bellPlayer.trust() * 100)}% · bells/min: ${bellPlayer.bellCount()}`;
+    `Trust ${Math.round(bellPlayer.trust() * 100)}% · ${bellPlayer.bellCount()} bells a minute`;
 },
-  (s) => { if (s === "engine-offline") panel.message.textContent = "Engine offline — reconnecting…"; });
+  (s) => {
+    const online = s === "engine-online";
+    connEl.dataset.state = online ? "online" : "offline";
+    connEl.textContent = online ? "Engine online" : "Engine offline";
+    if (online) { if (panel.message.textContent.startsWith("Engine offline")) panel.message.textContent = ""; }
+    else panel.message.textContent = "Engine offline. Reconnecting…";
+  });
 
 qaPanel = new QaPanel({
   question: document.getElementById("qa-question"),
@@ -83,13 +109,32 @@ qaPanel = new QaPanel({
 
 panel.toggle.addEventListener("click", () => panel.body.classList.toggle("collapsed"));
 
+async function loadConfig() {
+  try {
+    const r = await fetch("/config.json", { cache: "no-store" });
+    if (r.ok) return await r.json();
+  } catch (err) {
+    console.warn("[main] /config.json unavailable:", err.message);
+  }
+  return { face_emotion: { enabled: false }, voice_emotion: { enabled: false } };
+}
+
 async function start() {
   enneagram.start();
   cuePolygon.start();
+  emotionPanel.start();
+  const config = await loadConfig();
+  const face = config.face_emotion || {};
+  // Model download (~16 MB, cached by the browser) must never block the camera or the overlay.
+  faceEmotion.init(face.enabled ? face.model_url : null);
   // Mic capture: independent try/catch — a denied mic must never kill the visual overlay.
   try {
     await audio.start();
     transcriber.start();
+    if (config.voice_emotion && config.voice_emotion.enabled) {
+      voiceStream = new VoiceStream((m) => ws.send(m));
+      await voiceStream.start(audio.tap());
+    }
   } catch (err) {
     console.warn("[main] Mic start failed (non-fatal):", err.message);
   }
@@ -112,6 +157,9 @@ function loop() {
   const frame = extractor.extract(video, ts);
   if (frame.face_present && extractor.lastLandmarks) {
     frame.rppg = sampler.sample(video, extractor.lastLandmarks);
+    faceEmotion.tick(video, extractor.lastLandmarks, ts);
+    const affect = faceEmotion.frameAffect(ts);
+    if (affect) frame.affect = affect;
   }
   // Attach audio block when mic is live (nulls omitted so Python side sees absence cleanly)
   if (audio.available) {

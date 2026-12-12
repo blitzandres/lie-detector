@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"  # 1.1: optional affect block (emotion readout)
 
 
 class Region(str, Enum):
@@ -37,7 +37,10 @@ class FeatureFrame:
     audio: dict | None = None                 # {"f0":Hz, "energy":rms, "pause_ratio":0-1, "tremor":cv} or None
     transcript: dict | None = None            # {"text": str, "seq": int} or None
     config: dict | None = None                # {"sensitivity": 0..1} or None
+    affect: dict | None = None                # {"probs": {emotion: p}, "valence", "arousal", "model"} or None
     schema_version: str = SCHEMA_VERSION
+    # Set by the engine itself from the optional voice-emotion model; never read from the wire.
+    voice_affect: dict | None = None
 
     @classmethod
     def from_dict(cls, d: dict) -> FeatureFrame:
@@ -52,6 +55,7 @@ class FeatureFrame:
             audio=(dict(d["audio"]) if d.get("audio") else None),
             transcript=(dict(d["transcript"]) if d.get("transcript") else None),
             config=(dict(d["config"]) if d.get("config") else None),
+            affect=(dict(d["affect"]) if isinstance(d.get("affect"), dict) else None),
             schema_version=str(d.get("schema_version", SCHEMA_VERSION)),
         )
 
@@ -140,6 +144,7 @@ class Consensus:
     bell: dict = field(default_factory=dict)
     calibration: dict = field(default_factory=dict)
     message: str = ""      # degradation/status message (spec §8)
+    affect: dict = field(default_factory=dict)  # emotion readout (non-voting), see affect.py
 
     def to_dict(self) -> dict:
         return {
@@ -157,4 +162,5 @@ class Consensus:
             "bell": self.bell,
             "calibration": self.calibration,
             "message": self.message,
+            "affect": self.affect,
         }

@@ -1,8 +1,8 @@
 import { regionCenter } from "./regions.js";
+import { alpha, palette } from "./theme.js";
 
-const STATUS_COLORS = {
-  CALIBRATING: "#5b8def", CLEAR: "#28c76f", WATCH: "#ff9f43", FLAG: "#ea5455",
-};
+const STATUS_LABEL = { CALIBRATING: "Calibrating", CLEAR: "Clear", WATCH: "Watch", FLAG: "Flag" };
+const FAMILY_LABEL = { visual: "Face", audio: "Voice", linguistic: "Words", physio: "Pulse" };
 
 export class OverlayRenderer {
   constructor(canvas, panelEls) {
@@ -17,35 +17,45 @@ export class OverlayRenderer {
     ctx.clearRect(0, 0, w, h);
     const c = this.lastConsensus;
     if (!c || !landmarks) return;
-    const color = STATUS_COLORS[c.status] || "#888";
+    const P = palette();
+    const color = P.status[c.status] || P.gray;
     for (const cue of c.active_cues) {
       const pt = regionCenter(cue.region, landmarks, w, h);
       if (!pt) continue;
       const radius = 26 + Math.min(40, Math.abs(cue.z) * 6);
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.globalAlpha = 0.9; ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = color; ctx.font = "12px monospace";
-      ctx.fillText(cue.cue_id.split(".").pop(), pt.x + radius + 4, pt.y);
+      ctx.strokeStyle = alpha(color, 0.85); ctx.lineWidth = 2.5; ctx.stroke();
+      // The overlay canvas is mirrored with the video; un-mirror the label so it reads normally.
+      const label = cue.cue_id.split(".").pop().replace(/_/g, " ");
+      ctx.save();
+      ctx.translate(pt.x - radius - 6, pt.y);
+      ctx.scale(-1, 1);
+      ctx.font = `600 12px ${P.font}`;
+      ctx.fillStyle = "#fff";
+      ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 4;
+      ctx.fillText(label, 0, 4);
+      ctx.restore();
     }
     if (c.flag) this._redPulse();
   }
 
   _redPulse() {
     const t = (Date.now() % 1000) / 1000;
-    this.ctx.strokeStyle = `rgba(234,84,85,${0.8 - t * 0.6})`;
+    this.ctx.strokeStyle = alpha(palette().red, 0.8 - t * 0.6);
     this.ctx.lineWidth = 8 + t * 10;
     this.ctx.strokeRect(4, 4, this.canvas.width - 8, this.canvas.height - 8);
   }
 
   _renderPanel(c) {
-    const color = STATUS_COLORS[c.status] || "#888";
-    this.panel.status.textContent = c.status;
-    this.panel.status.style.color = color;
+    const P = palette();
+    const color = P.status[c.status] || P.gray;
+    document.documentElement.style.setProperty("--status", color);
+    document.documentElement.dataset.status = (c.status || "").toLowerCase();
+    this.panel.status.textContent = STATUS_LABEL[c.status] || c.status;
+    if (this.panel.riskValue) this.panel.riskValue.textContent = `${Math.round(c.risk * 100)}%`;
     this.panel.risk.style.width = `${Math.round(c.risk * 100)}%`;
-    this.panel.risk.style.background = color;
-    this.panel.agree.textContent = `${c.n_agree} of ${c.n_required} families agree`;
+    this.panel.agree.textContent = `${c.n_agree} of ${c.n_required} channels agree`;
     this.panel.message.textContent = c.message || "";
     this.panel.voters.innerHTML = "";
     for (const f of c.families) {
@@ -61,7 +71,7 @@ export class OverlayRenderer {
       // Family name
       const name = document.createElement("span");
       name.className = "voter-name";
-      name.textContent = f.name;
+      name.textContent = FAMILY_LABEL[f.name] || f.name;
 
       // Activity bar (only meaningful for wired online families)
       const barWrap = document.createElement("span");
@@ -77,11 +87,11 @@ export class OverlayRenderer {
       if (!f.wired) {
         label.textContent = "—";           // em dash for unwired
       } else if (f.vote) {
-        label.textContent = "FLAG";
+        label.textContent = "Flag";
       } else if (f.online) {
-        label.textContent = "live";
+        label.textContent = "Live";
       } else {
-        label.textContent = "idle";
+        label.textContent = "Idle";
       }
 
       li.appendChild(dot);

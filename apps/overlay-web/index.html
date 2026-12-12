@@ -8,8 +8,8 @@
 <meta name="description" content="Local-only live consensus overlay for Blitz Engine: webcam cues, Bayesian fusion and personal baseline. Open-source behavioral signal analyzer by Andrés Blitz." />
 <meta name="author" content="Andrés Blitz" />
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
-<meta name="theme-color" content="#05070f" />
-<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#f5f5f7" />
+<meta name="color-scheme" content="light dark" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="canonical" href="https://andresblitz.com/projects/lie-detector/" />
 <meta property="og:type" content="website" />
@@ -30,71 +30,139 @@
 <meta name="twitter:description" content="Local-only live consensus overlay for Blitz Engine: webcam cues, Bayesian fusion and personal baseline. Open-source behavioral signal analyzer by Andrés Blitz." />
 <meta name="twitter:image" content="https://andresblitz.com/assets/projects/lie-detector.png" />
 <!-- /SEO pack -->
-
-  
-  
-  
   <link rel="stylesheet" href="/static/css/overlay.css" />
 </head>
 <body>
-  <header>Blitz Engine · Live Consensus Overlay · webcam · local-only</header>
-  <div class="dashboard">
-    <!-- LEFT: camera stage -->
-    <div class="stage">
-      <video id="cam" playsinline muted></video>
-      <canvas id="overlay"></canvas>
-      <div id="caption" class="caption" aria-live="polite"></div>
-      <div id="stt-notice" class="stt-notice">Transcript via Chrome cloud STT
-        <button id="stt-toggle" type="button">disable</button>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <header class="toolbar glass">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div class="brand-text">
+        <h1>Blitz Engine</h1>
+        <p>Live Consensus Overlay · on-device</p>
       </div>
-      <div id="calibration" class="calib" style="display:none"></div>
     </div>
-    <!-- RIGHT: signal dashboard -->
-    <section class="panel">
-      <div class="panel-head">
-        <span id="status">CONNECTING</span>
-        <button id="toggle">details</button>
+    <div class="status-pill" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status">Connecting</span>
+    </div>
+    <div class="toolbar-right">
+      <span id="conn" class="conn" data-state="offline">Engine offline</span>
+      <div class="segmented" role="group" aria-label="Appearance">
+        <button type="button" data-theme="auto">Auto</button>
+        <button type="button" data-theme="light">Light</button>
+        <button type="button" data-theme="dark">Dark</button>
       </div>
-      <div class="risk-meter"><div id="risk-fill"></div></div>
-      <div id="agree">— of 2 families agree</div>
-      <div id="message"></div>
-      <div class="enneagram-wrap">
-        <canvas id="enneagram" width="300" height="300"></canvas>
-      </div>
-      <div id="panel-body">
-        <ul id="voters"></ul>
-      </div>
-      <div class="verifier">
-        <div id="verdict" class="verdict">—</div>
-        <div id="convergence" class="convergence">0 channels · 0 cues firing</div>
-        <div class="sensitivity">
-          <label for="sens">sensitivity</label>
-          <input id="sens" type="range" min="0" max="1" step="0.05" value="0" />
-          <span class="sens-warn">↑ raises false alarms</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="col col-main">
+      <div class="card stage-card">
+        <div class="stage">
+          <video id="cam" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div id="emo-chip" class="emo-chip glass-dark" hidden>
+            <span id="emo-chip-dot" class="dot"></span><span id="emo-chip-label"></span>
+          </div>
+          <div id="caption" class="caption" aria-live="polite"></div>
+          <div id="stt-notice" class="stt-notice">Live transcript uses Chrome's cloud speech service
+            <button id="stt-toggle" type="button">Turn off</button>
+          </div>
+          <div id="calibration" class="calib glass" style="display:none"></div>
         </div>
-        <div id="trust" class="trust">trust: 100% · bells/min: 0</div>
       </div>
-      <div class="qa">
-        <div class="qa-title">Content engine · Q&amp;A</div>
-        <input id="qa-question" class="qa-question" placeholder="Question…"
+
+      <div class="card emotion-card">
+        <div class="card-head">
+          <h2>Emotion</h2>
+          <span class="badge" title="An emotion is not a sign of deception on its own">Readout only</span>
+        </div>
+        <div class="emotion-grid">
+          <div class="emotion-hero">
+            <div id="emo-orb" class="orb" aria-hidden="true"></div>
+            <div>
+              <div id="emo-label" class="emo-label">Loading</div>
+              <div id="emo-sub" class="sub">Getting the emotion model ready…</div>
+            </div>
+          </div>
+          <ul id="emo-bars" class="emo-bars"></ul>
+          <figure class="mood">
+            <canvas id="mood-map" aria-label="Mood map: pleasantness against energy"></canvas>
+          </figure>
+        </div>
+        <div class="voice-row">
+          <div id="emo-voice" class="voice"></div>
+          <span id="emo-agree" class="pill" hidden></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="col col-side">
+      <div class="card status-card">
+        <div class="card-head">
+          <h2>Consensus</h2>
+          <button id="toggle" type="button" class="link">Channels</button>
+        </div>
+        <div id="verdict" class="verdict">—</div>
+        <div class="risk">
+          <div class="risk-top"><span>Combined risk</span><span id="risk-value">0%</span></div>
+          <div class="risk-meter"><div id="risk-fill"></div></div>
+        </div>
+        <div id="agree" class="sub">— of 2 channels agree</div>
+        <div id="message" class="message"></div>
+        <div id="panel-body"><ul id="voters"></ul></div>
+        <div id="convergence" class="sub mono">0 channels · 0 cues firing</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Signal map</h2></div>
+        <div class="enneagram-wrap"><canvas id="enneagram" width="300" height="300"></canvas></div>
+        <div class="control">
+          <label for="sens">Sensitivity</label>
+          <input id="sens" type="range" min="0" max="1" step="0.05" value="0" />
+        </div>
+        <p class="footnote">Higher sensitivity also raises false alarms.</p>
+        <div id="trust" class="sub">Trust 100% · 0 bells a minute</div>
+      </div>
+
+      <div class="card qa">
+        <div class="card-head"><h2>Questions</h2><span class="badge">Content engine</span></div>
+        <label class="field-label" for="qa-question">Question</label>
+        <input id="qa-question" class="field" placeholder="Ask something…"
                value="Where were you last Tuesday evening?" />
-        <textarea id="qa-answer" class="qa-answer" rows="2"
-                  placeholder="Answer (live transcript fills if blank)…"></textarea>
-        <div class="qa-buttons">
-          <button id="qa-start" type="button">start answer</button>
-          <button id="qa-judge" type="button">judge</button>
-          <button id="qa-fill-read" type="button">read</button>
-          <button id="qa-fill-true" type="button">TRUE</button>
-          <button id="qa-fill-false" type="button">FALSE</button>
+        <label class="field-label" for="qa-answer">Answer</label>
+        <textarea id="qa-answer" class="field" rows="3"
+                  placeholder="Leave blank to use the live transcript"></textarea>
+        <div class="qa-actions">
+          <button id="qa-start" type="button" class="btn">Start answer</button>
+          <button id="qa-judge" type="button" class="btn btn-primary">Judge</button>
+        </div>
+        <div class="qa-samples">
+          <span class="field-label">Sample answer</span>
+          <div class="segmented small" role="group" aria-label="Sample answer">
+            <button id="qa-fill-read" type="button">Reading</button>
+            <button id="qa-fill-true" type="button">True</button>
+            <button id="qa-fill-false" type="button">False</button>
+          </div>
         </div>
         <div id="qa-verdict" class="qa-verdict">—</div>
       </div>
     </section>
-  </div>
-  <div class="polygon-wrap">
-    <div class="polygon-title">Cue Polygon · radial synchrony</div>
-    <canvas id="cue-polygon" class="polygon-canvas"></canvas>
-  </div>
+
+    <section class="card polygon-card col-full">
+      <div class="card-head">
+        <h2>Cue polygon</h2>
+        <span class="sub">Every cue on one ring. Light travels inward when cues fire together.</span>
+      </div>
+      <div class="polygon-wrap"><canvas id="cue-polygon" class="polygon-canvas"></canvas></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <strong>Not a lie detector.</strong> A behavioral signal analyzer. Raw video never leaves this device.
+  </footer>
   <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>
