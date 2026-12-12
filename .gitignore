@@ -12,3 +12,7 @@ __pycache__/
 # Local config & prediction logs (never commit biometric-derived data)
 .env
 logs/
+
+# Backtest datasets and results (downloaded/derived; never commit videos or features)
+backtest_results/
+.blitz-backtest/
