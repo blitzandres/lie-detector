@@ -55,6 +55,14 @@ institutional request, so they have no runner yet.
   logistic regression with actors held out), plus the engine's own emotion reader when the
   checked-out version has one (`--engine-emotion module:function` to point at it). CREMA-D
   also reports its human raters' accuracy on the same clips (face only, voice only, both).
+- **Face-emotion model** (engines with `blitz_overlay.affect`): `backtest/affect.py` replays the
+  browser's path — MediaPipe landmarks, padded square crop, 224x224 ImageNet-normalized, the
+  same HSEmotion ONNX (checksum checked against `blitz_overlay.config`) at ~5 Hz, each reading
+  attached to frames for 1 s. It is scored on its own (6-class, 8-class where "surprise" or
+  "contempt" counts as a miss, and per reading as the live card shows it) and fed into the
+  replay so `visual.masked_affect` takes part. The model runs through OpenCV DNN rather than
+  onnxruntime-web, so tiny numeric differences from the browser are possible. Voice emotion
+  (emotion2vec+) is not replayed; it needs PyTorch. `--face-emotion off` skips all of this.
 
 Results go to `backtest_results/<dataset>/summary.json` (git-ignored).
 

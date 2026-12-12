@@ -56,11 +56,15 @@ def confusion(y_true: list[str], y_pred: list[str], labels: list[str]) -> np.nda
 
 def multiclass_report(y_true: list[str], y_pred: list[str], labels: list[str]) -> dict:
     m = confusion(y_true, y_pred, labels)
+    # A prediction outside ``labels`` (e.g. "surprise" from an 8-class model) is a miss, not
+    # something to drop: it stays in the support and in n.
+    true_counts = Counter(t for t in y_true if t in labels)
+    outside = sum(1 for t, p in zip(y_true, y_pred, strict=True) if t in labels and p not in labels)
     recalls, f1s = [], []
     per_class = {}
     for i, lab in enumerate(labels):
         tp = m[i, i]
-        support = m[i].sum()
+        support = true_counts[lab]
         pred = m[:, i].sum()
         rec = tp / support if support else float("nan")
         prec = tp / pred if pred else 0.0
@@ -68,9 +72,10 @@ def multiclass_report(y_true: list[str], y_pred: list[str], labels: list[str]) -
         recalls.append(rec)
         f1s.append(f1)
         per_class[lab] = {"support": int(support), "recall": rec, "precision": prec, "f1": f1}
-    n = int(m.sum())
+    n = int(sum(true_counts.values()))
     return {
         "n": n,
+        "predicted_outside_labels": int(outside),
         "accuracy": float(np.trace(m) / n) if n else float("nan"),
         "balanced_accuracy": float(np.nanmean(recalls)),
         "macro_f1": float(np.mean(f1s)),

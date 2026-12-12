@@ -158,8 +158,56 @@ def score_engine_emotion(clips: list[dict], feat_dir: Path, labels: list[str] = 
     return rep
 
 
+# CREMA-D label -> the face model's AffectNet label.
+TO_FACE = {"neutral": "neutral", "happy": "happiness", "sad": "sadness", "angry": "anger",
+           "fearful": "fear", "disgust": "disgust"}
+FROM_FACE = {v: k for k, v in TO_FACE.items()}
+
+
+def score_face_model(clips: list[dict], affect_dir: Path, labels: list[str] = LABELS) -> dict | None:
+    """Score the upgraded engine's face-emotion model (HSEmotion, 8 AffectNet classes).
+
+    * ``clip_6class``: argmax of the clip's mean probabilities over the six CREMA-D emotions.
+    * ``clip_8class``: argmax over all eight; "contempt" or "surprise" counts as wrong.
+    * ``readings_8class``: every ~5 Hz reading on its own, i.e. what the live card shows.
+    """
+    from backtest.affect import clip_probs, load_readings
+
+    y, p6, p8, g = [], [], [], []
+    ry, rp = [], []
+    for c in clips:
+        f = affect_dir / f"{c['name']}.json.gz"
+        if not f.exists():
+            continue
+        readings = load_readings(f)
+        probs = clip_probs(readings)
+        if probs is None:
+            continue
+        y.append(c["emotion"])
+        g.append(c["actor"])
+        p6.append(FROM_FACE[max(TO_FACE.values(), key=lambda k: probs[k])])
+        top = max(probs, key=probs.get)
+        p8.append(FROM_FACE.get(top, top))
+        for r in readings:
+            t = max(r["probs"], key=r["probs"].get)
+            ry.append(c["emotion"])
+            rp.append(FROM_FACE.get(t, t))
+    if not y:
+        return None
+    out = {"model": "hsemotion-enet_b0_8_va_mtl (face only)"}
+    out["clip_6class"] = metrics.multiclass_report(y, p6, labels)
+    out["clip_6class"]["accuracy_ci95_by_actor"] = metrics.bootstrap_ci(
+        lambda a, b: float(np.mean(a == b)), np.asarray(y), np.asarray(p6), groups=g, n_boot=500)
+    out["clip_8class"] = metrics.multiclass_report(y, p8, labels)
+    out["clip_8class"]["predicted_other"] = dict(Counter(x for x in p8 if x not in labels))
+    out["readings_8class"] = metrics.multiclass_report(ry, rp, labels)
+    out["readings_8class"]["predicted_other"] = dict(Counter(x for x in rp if x not in labels))
+    out["clips_without_reading"] = len(clips) - len(y)
+    return out
+
+
 def _replay_actor(args):
-    actor, clip_rows, feat_dir, order, seed, variant = args
+    actor, clip_rows, feat_dir, order, seed, variant, affect_dir = args
     from backtest import ablations
     from backtest.extract import load_features
     from backtest.replay import Segment, run_session
@@ -179,7 +227,13 @@ def _replay_actor(args):
         f = feat_dir / f"{r['name']}.json.gz"
         if not f.exists():
             continue
-        segs.append(Segment(key=r["name"], frames=load_features(f)["frames"], label=r["emotion"],
+        frames = load_features(f)["frames"]
+        if affect_dir is not None:
+            from backtest.affect import attach_affect, load_readings
+
+            af = Path(affect_dir) / f"{r['name']}.json.gz"
+            attach_affect(frames, load_readings(af) if af.exists() else [])
+        segs.append(Segment(key=r["name"], frames=frames, label=r["emotion"],
                             group=actor, meta={"level": r["level"]}))
     ablations.apply(variant)
     results, info = run_session(segs)
@@ -187,11 +241,12 @@ def _replay_actor(args):
 
 
 def replay_all(clips, feat_dir: Path, order: str, workers: int, seed: int = 0,
-               variant: str = "engine"):
+               variant: str = "engine", affect_dir: Path | None = None):
     by_actor = defaultdict(list)
     for c in clips:
         by_actor[c["actor"]].append(c)
-    jobs = [(a, rows, feat_dir, order, seed, variant) for a, rows in sorted(by_actor.items())]
+    jobs = [(a, rows, feat_dir, order, seed, variant, affect_dir)
+            for a, rows in sorted(by_actor.items())]
     import multiprocessing as mpc
 
     out, infos = {}, {}
@@ -252,6 +307,10 @@ def main(argv=None) -> int:
     ap.add_argument("--skip-engine", action="store_true")
     ap.add_argument("--variants", default="engine",
                     help="comma list of backtest.ablations variants to also run (experiments)")
+    ap.add_argument("--face-emotion", choices=("auto", "on", "off"), default="auto",
+                    help="run the upgraded engine's face-emotion model and feed it to the engine "
+                         "(auto = only if this engine has blitz_overlay.affect)")
+    ap.add_argument("--orders", default="neutral_first,shuffled")
     ap.add_argument("--engine-emotion", default=None,
                     help="module:function of the engine's clip emotion reader, if not auto-found")
     args = ap.parse_args(argv)
@@ -275,20 +334,39 @@ def main(argv=None) -> int:
     if fails:
         print(f"    {len(fails)} clips failed to extract, e.g. {fails[0]}")
 
+    affect_dir = None
+    use_face = args.face_emotion == "on"
+    if args.face_emotion == "auto":
+        import importlib.util
+
+        use_face = importlib.util.find_spec("blitz_overlay.affect") is not None
+    if use_face:
+        print("2b/4 face-emotion model at the browser's ~5 Hz (HSEmotion via OpenCV DNN)")
+        from backtest.affect import ensure_emotion_model, extract_affect_many
+
+        affect_dir = root / "affect"
+        emo_model = ensure_emotion_model(data_dir / "models")
+        ajobs = [(root / "VideoFlash" / f"{c['name']}.flv", affect_dir / f"{c['name']}.json.gz")
+                 for c in clips]
+        afails = extract_affect_many(ajobs, model, emo_model, workers=args.workers)
+        if afails:
+            print(f"    {len(afails)} clips failed, e.g. {afails[0]}")
+
     print("3/4 replaying through the engine")
     from blitz_overlay.pipeline import OverlaySession  # noqa: F401  (fail early if not importable)
 
     report = {"dataset": "CREMA-D", "engine_commit": git_rev(Path(__file__).resolve().parents[1]),
               "clips": len(clips), "actors": len({c["actor"] for c in clips}),
-              "extraction_failures": len(fails)}
+              "extraction_failures": len(fails), "face_emotion_fed": affect_dir is not None}
     seg_any = None
     if not args.skip_engine:
-        for order in ("neutral_first", "shuffled"):
-            seg, infos = replay_all(clips, feat_dir, order, args.workers)
+        for order in [o for o in args.orders.split(",") if o]:
+            seg, infos = replay_all(clips, feat_dir, order, args.workers, affect_dir=affect_dir)
             report[f"false_flags_{order}"] = false_flag_summary(seg)
             variants = [v for v in args.variants.split(",") if v and v != "engine"]
             for variant in (variants if order == "neutral_first" else []):
-                vseg, _ = replay_all(clips, feat_dir, order, args.workers, variant=variant)
+                vseg, _ = replay_all(clips, feat_dir, order, args.workers, variant=variant,
+                                     affect_dir=affect_dir)
                 report.setdefault("experiments", {})[f"{variant}/{order}"] = false_flag_summary(vseg)
             report[f"session_info_{order}"] = {
                 "median_calibration_s": float(np.median([i["calibrated_at_ms"] / 1000 for i in infos.values()
@@ -310,13 +388,20 @@ def main(argv=None) -> int:
                                                 [], fr).to_dict()
     report["emotion"] = evaluate_emotion(clips, seg_any)
     eng = score_engine_emotion(clips, feat_dir, spec=args.engine_emotion)
-    report["emotion"]["engine_reader"] = eng or {"skipped": "this engine version has no emotion reader"}
+    face = score_face_model(clips, affect_dir) if affect_dir is not None else None
+    if face:
+        report["emotion"]["engine_face_model"] = face
+    report["emotion"]["engine_reader"] = eng or (
+        {"see": "engine_face_model"} if face else {"skipped": "this engine version has no emotion reader"})
     report["human_raters"] = human_accuracy(root, {c["name"] for c in clips})
     report["runtime_s"] = round(time.time() - t0, 1)
     write_json(args.out / "summary.json", report)
 
     emo = report["emotion"]
     print("\nEmotion (6 classes, chance 16.7%):")
+    if face:
+        for k in ("clip_6class", "clip_8class", "readings_8class"):
+            print(f"  engine face model {k:16s} acc {pct(face[k]['accuracy'])}")
     for k, v in emo.items():
         if "accuracy" in v:
             print(f"  {k:34s} acc {pct(v['accuracy'])}  macro-F1 {v['macro_f1']:.3f}")
