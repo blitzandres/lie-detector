@@ -146,7 +146,8 @@ def score_engine_emotion(clips: list[dict], feat_dir: Path, labels: list[str] = 
 
 
 def _replay_actor(args):
-    actor, clip_rows, feat_dir, order, seed = args
+    actor, clip_rows, feat_dir, order, seed, variant = args
+    from backtest import ablations
     from backtest.extract import load_features
     from backtest.replay import Segment, run_session
 
@@ -167,15 +168,17 @@ def _replay_actor(args):
             continue
         segs.append(Segment(key=r["name"], frames=load_features(f)["frames"], label=r["emotion"],
                             group=actor, meta={"level": r["level"]}))
+    ablations.apply(variant)
     results, info = run_session(segs)
     return actor, [r.to_dict() for r in results], info
 
 
-def replay_all(clips, feat_dir: Path, order: str, workers: int, seed: int = 0):
+def replay_all(clips, feat_dir: Path, order: str, workers: int, seed: int = 0,
+               variant: str = "engine"):
     by_actor = defaultdict(list)
     for c in clips:
         by_actor[c["actor"]].append(c)
-    jobs = [(a, rows, feat_dir, order, seed) for a, rows in sorted(by_actor.items())]
+    jobs = [(a, rows, feat_dir, order, seed, variant) for a, rows in sorted(by_actor.items())]
     import multiprocessing as mpc
 
     out, infos = {}, {}
@@ -234,6 +237,8 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--actors", type=int, default=0, help="use only the first N actors (0 = all)")
     ap.add_argument("--skip-engine", action="store_true")
+    ap.add_argument("--variants", default="engine",
+                    help="comma list of backtest.ablations variants to also run (experiments)")
     ap.add_argument("--engine-emotion", default=None,
                     help="module:function of the engine's clip emotion reader, if not auto-found")
     args = ap.parse_args(argv)
@@ -268,6 +273,10 @@ def main(argv=None) -> int:
         for order in ("neutral_first", "shuffled"):
             seg, infos = replay_all(clips, feat_dir, order, args.workers)
             report[f"false_flags_{order}"] = false_flag_summary(seg)
+            variants = [v for v in args.variants.split(",") if v and v != "engine"]
+            for variant in (variants if order == "neutral_first" else []):
+                vseg, _ = replay_all(clips, feat_dir, order, args.workers, variant=variant)
+                report.setdefault("experiments", {})[f"{variant}/{order}"] = false_flag_summary(vseg)
             report[f"session_info_{order}"] = {
                 "median_calibration_s": float(np.median([i["calibrated_at_ms"] / 1000 for i in infos.values()
                                                          if i["calibrated_at_ms"] is not None] or [0]))}

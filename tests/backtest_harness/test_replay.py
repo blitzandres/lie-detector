@@ -29,3 +29,29 @@ def test_rule_reader_smile_is_happy():
     labels = ["neutral", "happy", "sad"]
     assert rule_reader({"mouthSmileLeft": 0.8, "mouthSmileRight": 0.8}, labels) == "happy"
     assert rule_reader({}, labels) == "neutral"
+
+
+def test_fast_baseline_matches_engine():
+    import random
+
+    from backtest import ablations
+    from core.calibration.rolling import RollingBaseline
+
+    rng = random.Random(1)
+    ref, fast = RollingBaseline(baseline_seconds=1), RollingBaseline(baseline_seconds=1)
+    original = RollingBaseline.normalize
+    try:
+        for i in range(400):
+            feats = {"a": rng.random(), "b": round(rng.random(), 1), "c": 0.0}
+            ref.update(feats, ts_ms=i * 33)
+            fast.update(feats, ts_ms=i * 33)
+            if i > 40:
+                for cue in feats:
+                    probe = rng.random() * 2
+                    RollingBaseline.normalize = original
+                    want = ref.normalize(cue, probe)
+                    ablations.install_fast_baseline()
+                    got = fast.normalize(cue, probe)
+                    assert abs(want - got) < 1e-9, (cue, want, got)
+    finally:
+        RollingBaseline.normalize = original

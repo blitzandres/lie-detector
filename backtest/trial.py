@@ -65,9 +65,11 @@ def manifest(raw: Path) -> list[dict]:
 
 
 def replay(clips, feat_dir: Path, baseline_seconds: int, use_transcripts: bool) -> dict:
+    from backtest import ablations
     from backtest.extract import load_features
     from backtest.replay import Segment, run_session
 
+    ablations.apply("engine")  # result-identical fast baseline
     out = {}
     for c in clips:
         f = feat_dir / f"{c['name']}.json.gz"
