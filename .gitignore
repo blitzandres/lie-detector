@@ -13,6 +13,9 @@ __pycache__/
 .env
 logs/
 
+# Backtest datasets and results (downloaded/derived; never commit videos or features)
+backtest_results/
+.blitz-backtest/
 # Downloaded model weights (fetched at runtime, never committed)
 models/
 *.onnx
