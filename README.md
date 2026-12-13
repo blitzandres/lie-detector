@@ -51,10 +51,20 @@ adding anything else:
 - **New interface.** Confidence ring with its uncertainty band, a live 60-second signal timeline
   (score, channels, pulse), a holographic 3D cue sphere you can turn, and a live pulse trace.
 
-| Truthful CREMA-D clips (30 actors) | Engine v1 | Engine v2 |
+Measured with the backtest harness (`python -m backtest.compare`) on 1,574 truthful acted
+CREMA-D clips from 30 people, face emotion fed in. Intervals resample whole people.
+
+| Measure | Engine v1 | Engine v2 |
 |---|---|---|
-| Clips with a FLAG | V1_FLAG | V2_FLAG |
-| Frames at WATCH or FLAG | V1_WATCH | V2_WATCH |
+| Truthful clips with a false lie flag | 48.4% (41.7–54.8) | 0.0% |
+| Risk rises with the acted emotion (AUC, 0.5 = not at all) | 0.64 | 0.53 |
+| Planted sustained change vs clean clips (AUC, 15 held-out people) | 0.55 | 0.60 |
+| Word cues flag real lies / true messages (Diplomacy, 17,289 messages) | 2.6% / 1.0% | 2.6% / 1.0% |
+
+v2 asks for two independent channels to agree before it shows FLAG, so a change in one
+channel alone (say, a sustained lip press) shows as WATCH and a higher risk, not a verdict.
+None of these clips contains a real lie: they measure false alarms and sensitivity, not
+lie-catching accuracy. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 Set `BLITZ_OVERLAY_ENGINE=v1` to compare against the original rules.
 

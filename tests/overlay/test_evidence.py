@@ -90,6 +90,19 @@ def test_common_mode_keeps_a_cue_that_stands_out():
     assert out.cues[expressive[0]].z > ELEVATED_Z
 
 
+def test_background_noise_is_not_treated_as_whole_face_expression():
+    # A lone real change (lip press at z 5) with ordinary noise (z 1.6) on other expressive
+    # cues: the 4th strongest is noise, not an expression, so nothing is subtracted.
+    sh = EvidenceShaper(emotion_rule=False)
+    expressive = sorted(EXPRESSIVE_CUES)[:6]
+    z = {cid: 1.6 for cid in expressive}
+    z[expressive[0]] = 5.0
+    out = _run(sh, z)
+    assert out.expression_level == 0.0
+    assert out.cues[expressive[0]].common_mode == 0.0
+    assert out.cues[expressive[0]].z > ELEVATED_Z
+
+
 def test_non_expressive_cues_ignore_common_mode():
     sh = EvidenceShaper(emotion_rule=False)
     z = {cid: 4.0 for cid in sorted(EXPRESSIVE_CUES)[:6]}

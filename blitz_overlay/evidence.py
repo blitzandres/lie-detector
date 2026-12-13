@@ -204,7 +204,10 @@ class EvidenceShaper:
         if self.common_mode:
             pos = sorted((z for cid, z in capped.items() if cid in EXPRESSIVE_CUES and z > 0),
                          reverse=True)
-            if len(pos) >= COMMON_MODE_MIN_CUES:
+            # Only a real whole-face expression counts: at least COMMON_MODE_MIN_CUES expressive
+            # cues elevated at once. Below that, the 4th strongest is just noise, and subtracting
+            # it hid a lone, genuine change (a planted lip press at raw z 5-8 shaped to z 1.1).
+            if len(pos) >= COMMON_MODE_MIN_CUES and pos[COMMON_MODE_MIN_CUES - 1] >= ELEVATED_Z:
                 # Shared level = the 4th strongest expressive cue: what "everything" is doing.
                 out.expression_level = pos[COMMON_MODE_MIN_CUES - 1]
 
