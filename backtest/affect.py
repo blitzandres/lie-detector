@@ -66,9 +66,11 @@ def decode_output(out) -> dict | None:
     if arr.size < len(FACE_LABELS):
         return None
     p = softmax(arr[:len(FACE_LABELS)])
-    probs = {k: float(v) for k, v in zip(FACE_LABELS, p)}
+    probs = {k: float(v) for k, v in zip(FACE_LABELS, p, strict=True)}
     has_va = arr.size >= len(FACE_LABELS) + 2
-    clamp = lambda v: float(max(-1.0, min(1.0, v))) if np.isfinite(v) else 0.0  # noqa: E731
+
+    def clamp(v: float) -> float:
+        return float(max(-1.0, min(1.0, v))) if np.isfinite(v) else 0.0
     return {
         "probs": probs,
         "valence": clamp(arr[len(FACE_LABELS)]) if has_va else None,
