@@ -16,6 +16,18 @@ video ──► backtest.extract ──► FeatureFrames ──► blitz_overlay
 `apps/overlay-web/js/`. Keep the two in sync: a mismatch makes the backtest measure a
 different engine from the one users run.
 
+## Before and after: one command
+
+```bash
+python -m backtest.compare --base origin/main --head .              # all 91 CREMA-D actors
+python -m backtest.compare --base origin/main --head . --actors 12  # quick check
+```
+
+Runs both engine versions through this checkout's harness on the same clips, then prints the
+false-flag rate (overall and by emotion), the Diplomacy word-cue lie scores, and the cues
+that drive false flags, with 95% intervals and a paired before/after change. A change whose
+interval excludes 0 is a real change on this data. Output: `backtest_results/compare/`.
+
 ## Install
 
 ```bash
@@ -36,11 +48,20 @@ Check each dataset's terms before use; all three below are research-only.
 | `python -m backtest.cremad` | CREMA-D (7,442 clips, 91 actors; anger, disgust, fear, happy, neutral, sad) | Emotion reading; false FLAGs on truthful emotional speech | GitHub LFS, Open Database License |
 | `python -m backtest.ravdess --actors 6` | RAVDESS (24 actors, 8 emotions incl. surprised) | Emotion reading incl. surprise; false FLAGs | Zenodo, CC BY-NC-SA 4.0 |
 | `python -m backtest.trial` | Real-life Trial (121 courtroom clips, 61 lies) | Deception | UMich LIT lab direct download |
+| `python -m backtest.diplomacy` | Diplomacy (Peskov et al., ACL 2020): 17,289 game messages, ~5% lies marked by the sender | Deception, linguistic cues only (text) | GitHub, CC BY 4.0 |
 
 Other deception sets (MU3D, DOLOS, Bag-of-Lies, MDPE) need a signed agreement or an
 institutional request, so they have no runner yet.
 
 ## What gets reported
+
+- **Cue rankings** (`backtest/counterfactual.py`): during a replay, every scored frame's cues
+  are re-fused with each cue, each family, or one rule removed or changed. Each cue's z comes
+  from its own baseline, so this is exactly what the engine would have shown, without a second
+  replay (a test checks it against the engine). The ranking says how many truthful clips would
+  lose their false flag without each cue, with intervals that resample whole people.
+- **People held out**: every interval resamples whole people (actor, or game player), and the
+  learned readers are always scored on people (or games) they never saw.
 
 - **Deception** (`trial`): accuracy, sensitivity, specificity and false-positive rate when "any
   FLAG during the clip" is read as "lie"; AUC of mean risk; bootstrap 95% CIs. Run three ways:

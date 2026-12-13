@@ -52,12 +52,28 @@ class SegmentResult:
     blendshape_mean: dict        # mean blendshape coefficients (for emotion readers)
     blendshape_p90: dict
     meta: dict
+    counterfactual: dict | None = None   # backtest.counterfactual.segment_flags, if recorded
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
 
 
 def _summarise(seg: Segment, outs: list[dict], frames: list[dict]) -> SegmentResult:
+    res = _summarise_core(seg, outs, frames)
+    recs = [o["_cf"] for o in outs
+            if o.get("_cf") is not None and o["status"] != "CALIBRATING" and o.get("_face")]
+    if any("_cf" in o for o in outs):
+        from backtest.counterfactual import segment_flags
+
+        cf = segment_flags(recs)
+        cf["engine_mismatch_frames"] = sum(
+            1 for o in outs if o.get("_cf") is not None and o["status"] != "CALIBRATING"
+            and o.get("_face") and o["_cf"].base != (o["status"] == "FLAG"))
+        res.counterfactual = cf
+    return res
+
+
+def _summarise_core(seg: Segment, outs: list[dict], frames: list[dict]) -> SegmentResult:
     n = len(outs)
     scored = [o for o in outs if o["status"] != "CALIBRATING" and o.get("_face")]
     risks = sorted(o["risk"] for o in scored)
@@ -109,11 +125,14 @@ def _summarise(seg: Segment, outs: list[dict], frames: list[dict]) -> SegmentRes
 
 def run_session(segments: list[Segment], *, baseline_seconds: int = 90, gate: float = 0.65,
                 score_segments: set[str] | None = None, use_transcripts: bool = True,
-                session_factory=None) -> tuple[list[SegmentResult], dict]:
+                session_factory=None, counterfactual: bool = False,
+                ) -> tuple[list[SegmentResult], dict]:
     """Feed ``segments`` back to back through one OverlaySession.
 
     ``score_segments`` limits which segments are summarised (others still feed the baseline,
-    e.g. calibration clips). Returns (results, session_info).
+    e.g. calibration clips). ``counterfactual`` records each frame's cues and re-scores them
+    with each cue, family or rule changed (see ``backtest.counterfactual``); it reads the
+    consensus inputs and changes nothing the engine shows. Returns (results, session_info).
     """
     if session_factory is None:
         from blitz_overlay.pipeline import OverlaySession
@@ -124,6 +143,19 @@ def run_session(segments: list[Segment], *, baseline_seconds: int = 90, gate: fl
     log_dir = tempfile.mkdtemp(prefix="blitz-backtest-logs-")
     session = session_factory(gate_threshold=gate, baseline_seconds=baseline_seconds,
                               log_dir=log_dir)
+    cf_box: list = []
+    if counterfactual:
+        from backtest.counterfactual import score_frame, to_cues
+
+        orig_build = session.consensus.build
+
+        def build(*a, **kw):
+            cues = kw["cues"] if "cues" in kw else a[0]
+            calibrating = kw["calibrating"] if "calibrating" in kw else a[1]
+            cf_box.append(None if calibrating else score_frame(to_cues(cues)))
+            return orig_build(*a, **kw)
+
+        session.consensus.build = build
     transcript = TranscriptWindow()
     offset = 0
     results: list[SegmentResult] = []
@@ -146,6 +178,9 @@ def run_session(segments: list[Segment], *, baseline_seconds: int = 90, gate: fl
                 raw["transcript"] = snap
             out = session.process(raw).to_dict()
             out["_face"] = bool(fr.get("face_present"))
+            if counterfactual:
+                out["_cf"] = cf_box.pop() if cf_box else None
+                cf_box.clear()
             if calibrated_at_ms is None and out["status"] != "CALIBRATING":
                 calibrated_at_ms = raw["ts"]
             outs.append(out)

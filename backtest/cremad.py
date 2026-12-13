@@ -207,7 +207,7 @@ def score_face_model(clips: list[dict], affect_dir: Path, labels: list[str] = LA
 
 
 def _replay_actor(args):
-    actor, clip_rows, feat_dir, order, seed, variant, affect_dir = args
+    actor, clip_rows, feat_dir, order, seed, variant, affect_dir, cf = args
     from backtest import ablations
     from backtest.extract import load_features
     from backtest.replay import Segment, run_session
@@ -236,16 +236,17 @@ def _replay_actor(args):
         segs.append(Segment(key=r["name"], frames=frames, label=r["emotion"],
                             group=actor, meta={"level": r["level"]}))
     ablations.apply(variant)
-    results, info = run_session(segs)
+    results, info = run_session(segs, counterfactual=cf)
     return actor, [r.to_dict() for r in results], info
 
 
 def replay_all(clips, feat_dir: Path, order: str, workers: int, seed: int = 0,
-               variant: str = "engine", affect_dir: Path | None = None):
+               variant: str = "engine", affect_dir: Path | None = None,
+               counterfactual: bool = False):
     by_actor = defaultdict(list)
     for c in clips:
         by_actor[c["actor"]].append(c)
-    jobs = [(a, rows, feat_dir, order, seed, variant, affect_dir)
+    jobs = [(a, rows, feat_dir, order, seed, variant, affect_dir, counterfactual)
             for a, rows in sorted(by_actor.items())]
     import multiprocessing as mpc
 
@@ -311,6 +312,9 @@ def main(argv=None) -> int:
                     help="run the upgraded engine's face-emotion model and feed it to the engine "
                          "(auto = only if this engine has blitz_overlay.affect)")
     ap.add_argument("--orders", default="neutral_first,shuffled")
+    ap.add_argument("--rank", action="store_true",
+                    help="rank cues, families and rule changes by their effect on false flags "
+                         "(shuffled order; writes rankings.json)")
     ap.add_argument("--engine-emotion", default=None,
                     help="module:function of the engine's clip emotion reader, if not auto-found")
     args = ap.parse_args(argv)
@@ -361,8 +365,14 @@ def main(argv=None) -> int:
     seg_any = None
     if not args.skip_engine:
         for order in [o for o in args.orders.split(",") if o]:
-            seg, infos = replay_all(clips, feat_dir, order, args.workers, affect_dir=affect_dir)
+            rank_it = args.rank and order == "shuffled"
+            seg, infos = replay_all(clips, feat_dir, order, args.workers, affect_dir=affect_dir,
+                                    counterfactual=rank_it)
             report[f"false_flags_{order}"] = false_flag_summary(seg)
+            if rank_it:
+                from backtest.counterfactual import rank
+
+                write_json(args.out / "rankings.json", rank(list(seg.values())))
             variants = [v for v in args.variants.split(",") if v and v != "engine"]
             for variant in (variants if order == "neutral_first" else []):
                 vseg, _ = replay_all(clips, feat_dir, order, args.workers, variant=variant,
