@@ -2,6 +2,7 @@
 
 import math
 
+from core.fusion.specificity import specificity_of
 from core.schemas.cue_event import CueEvent
 
 # Default prior: 30% base rate of deceptive responses (conservative)
@@ -19,12 +20,12 @@ TIER_WEIGHTS = {1: 1.5, 2: 1.0, 3: 0.6, 4: 0.3}
 
 # Correlated cue families (prevent double-counting)
 CORRELATION_GROUPS = {
-    "laryngeal_stress": ["audio.pitch_f0", "audio.jitter", "audio.shimmer",
-                         "audio.hnr_drop", "audio.vot_shortening", "audio.formant_dispersion"],
-    "autonomic_arousal": ["physiological.heart_rate", "physiological.eda_proxy",
-                          "physiological.multi_roi_divergence"],
-    "cognitive_load":    ["audio.speech_rate", "audio.pause_duration", "audio.fillers",
-                          "linguistic.syntactic_depth"],
+    # Ids must match the live cue registry (blitz_overlay.weights); a test pins this. v1 listed
+    # ids such as "physiological.heart_rate" and "audio.pause_duration" that never matched.
+    "laryngeal_stress": ["audio.pitch_f0", "audio.tremor"],
+    "autonomic_arousal": ["physio.heart_rate", "visual.pupil_dilation"],
+    "cognitive_load":    ["audio.pause_ratio", "linguistic.filler_ratio",
+                          "linguistic.lexical_diversity_drop"],
     "social_distance":   ["linguistic.pronoun_avoidance", "linguistic.distancing_language",
                           "visual.gaze_aversion"],
 }
@@ -142,16 +143,34 @@ DECORRELATION = 0.5
 # A family "votes flag" when its own log-odds contribution implies P >= this.
 FAMILY_THRESHOLD = 0.60
 
+# Engine v2 breadth rule: one weak cue is not a family's verdict. A family votes only when at
+# least two of its own cues agree, unless the lone cue is a strong, literature-backed one
+# (tier <= 2 and effect size d >= LONE_CUE_MIN_D). Families with a single cue (physio) are
+# exempt by construction because their only cue is strong.
+LONE_CUE_MAX_TIER = 2
+LONE_CUE_MIN_D = 0.40
+
+
+def _can_vote_alone(cue: CueEvent, use_specificity: bool = False) -> bool:
+    d = cue.effect_size_d * (specificity_of(cue.cue_id) if use_specificity else 1.0)
+    return cue.reliability_tier <= LONE_CUE_MAX_TIER and d >= LONE_CUE_MIN_D
+
 
 def family_of(modality: Modality) -> str:
     return _FAMILY_OF[modality]
 
 
-def fuse_by_family(cues: list[CueEvent], prior: float = DEFAULT_PRIOR) -> dict:
+def fuse_by_family(cues: list[CueEvent], prior: float = DEFAULT_PRIOR,
+                   require_breadth: bool = False, use_specificity: bool = False) -> dict:
     """Group cues into families; decorrelate within family; sum family contributions.
 
     Returns combined posterior + per-family log-odds contributions + per-family vote.
+    With ``require_breadth`` a family needs two agreeing cues (or one strong cue) to vote.
+    With ``use_specificity`` each cue is scaled by its measured specificity (engine v2).
     """
+    def w(c: CueEvent) -> float:
+        return cue_weight(c) * (specificity_of(c.cue_id) if use_specificity else 1.0)
+
     grouped: dict[str, list[CueEvent]] = {}
     for cue in cues:
         cue.llr = compute_llr(cue)
@@ -163,13 +182,18 @@ def fuse_by_family(cues: list[CueEvent], prior: float = DEFAULT_PRIOR) -> dict:
     combined_log_odds = base_log_odds
 
     for family, members in grouped.items():
-        ranked = sorted(members, key=lambda c: abs(c.llr * cue_weight(c)), reverse=True)
+        ranked = sorted(members, key=lambda c: abs(c.llr * w(c)), reverse=True)
         contribution = 0.0
         for rank, cue in enumerate(ranked):
-            contribution += cue.llr * cue_weight(cue) * (DECORRELATION ** rank)
+            contribution += cue.llr * w(cue) * (DECORRELATION ** rank)
         family_contrib[family] = contribution
         combined_log_odds += contribution
-        family_votes[family] = sigmoid(base_log_odds + contribution) >= FAMILY_THRESHOLD
+        vote = sigmoid(base_log_odds + contribution) >= FAMILY_THRESHOLD
+        if vote and require_breadth:
+            positive = [c for c in members if c.z_score > 0]
+            vote = len({c.cue_id for c in positive}) >= 2 or any(
+                _can_vote_alone(c, use_specificity) for c in positive)
+        family_votes[family] = vote
 
     return {
         "posterior": sigmoid(combined_log_odds),

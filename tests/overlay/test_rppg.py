@@ -50,3 +50,46 @@ def test_estimate_bpm_abstains_on_noise():
 def test_estimate_bpm_abstains_on_flat_input():
     """Perfectly flat ROI (no variation at all) -> abstain."""
     assert estimate_bpm([[180.0, 120.0, 110.0]] * 300, fps=30) is None
+
+
+# ── POS (engine v2) ──────────────────────────────────────────────────────────────────────
+import random  # noqa: E402
+
+from blitz_overlay.rppg import analyze_pulse  # noqa: E402
+
+
+def _jittered(bpm, seconds=10, fps=30, noise=0.3, seed=1):
+    rng = random.Random(seed)
+    ts, rgb = [], []
+    t = 0.0
+    while t < seconds:
+        f = bpm / 60.0
+        g = 120 + 1.5 * math.sin(2 * math.pi * f * t) + rng.gauss(0, noise)
+        r = 180 + 0.4 * math.sin(2 * math.pi * f * t + 0.3) + rng.gauss(0, noise)
+        b = 110 + 0.3 * math.sin(2 * math.pi * f * t + 0.6) + rng.gauss(0, noise)
+        rgb.append([r, g, b])
+        ts.append(int(t * 1000))
+        t += (1.0 / fps) * rng.uniform(0.7, 1.3)  # real webcams drop and bunch frames
+    return rgb, ts
+
+
+def test_pos_recovers_bpm_with_jittered_timestamps():
+    for bpm in (60, 72, 102):
+        rgb, ts = _jittered(bpm)
+        out = analyze_pulse([rgb, rgb], ts)
+        assert out is not None, bpm
+        assert abs(out["bpm"] - bpm) <= 5, (bpm, out["bpm"])
+        assert 0.0 <= out["quality"] <= 1.0
+        assert out["wave"] and max(abs(v) for v in out["wave"]) <= 1.0 + 1e-6
+
+
+def test_pos_abstains_on_pure_noise():
+    rng = random.Random(7)
+    rgb = [[180 + rng.gauss(0, 1), 120 + rng.gauss(0, 1), 110 + rng.gauss(0, 1)] for _ in range(300)]
+    ts = [int(i * 1000 / 30) for i in range(300)]
+    assert analyze_pulse([rgb], ts) is None
+
+
+def test_pos_needs_enough_signal():
+    rgb, ts = _jittered(72, seconds=1)
+    assert analyze_pulse([rgb], ts) is None

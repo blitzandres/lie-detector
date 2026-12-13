@@ -30,6 +30,36 @@ Blitz Engine is a modular, research-driven engine that analyzes live webcam + mi
 
 ---
 
+## Engine v2 (default)
+
+Replaying the overlay on truthful video showed the old engine raising a lie-pattern FLAG on about
+half of all clips, mostly because emotion was read as deception. Engine v2 fixes that before
+adding anything else:
+
+- **Evidence shaping.** Soft cap on any one cue, an 800 ms persistence rule, emotion
+  explain-away against the person's own resting profile, whole-face common-mode removal, and a
+  baseline that only learns from calm frames. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+- **Re-ranked cues.** Each cue is weighted down by how often it fires on truthful speech
+  (`core/fusion/specificity.py`, refit with `scripts/rank_cues.py`).
+- **Emotion tuned to each face.** The face-emotion reading is corrected by the person's resting
+  profile: 43% to 54% correct on CREMA-D clips.
+- **POS pulse.** Heart rate from the POS rPPG method with a signal-to-noise check; no reading
+  is shown when the pulse is not clear.
+- **Honest output.** Every reading comes with a likely range, signal quality, the cues that
+  drove it, the cues an emotion explains away, and the published accuracy ceiling. It never says
+  "lie".
+- **New interface.** Confidence ring with its uncertainty band, a live 60-second signal timeline
+  (score, channels, pulse), a holographic 3D cue sphere you can turn, and a live pulse trace.
+
+| Truthful CREMA-D clips (30 actors) | Engine v1 | Engine v2 |
+|---|---|---|
+| Clips with a FLAG | V1_FLAG | V2_FLAG |
+| Frames at WATCH or FLAG | V1_WATCH | V2_WATCH |
+
+Set `BLITZ_OVERLAY_ENGINE=v1` to compare against the original rules.
+
+---
+
 ## 📚 Planning Phase Documentation
 
 All planning artifacts consolidated in [`planning/`](planning/) folder:

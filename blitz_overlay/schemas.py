@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
-SCHEMA_VERSION = "1.1"  # 1.1: optional affect block (emotion readout)
+SCHEMA_VERSION = "1.2"  # 1.1: affect block. 1.2: engine, assessment, physio; cue_rows raw_z
 
 
 class Region(str, Enum):
@@ -113,9 +113,11 @@ class CueRow:
     z: float
     lit: bool
     online: bool
+    raw_z: float | None = None          # v2: deviation before evidence shaping
+    explained_by: str | None = None     # v2: emotion that explains this cue, if discounted
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "cue_id": self.cue_id,
             "family": self.family,
             "region": self.region,
@@ -124,6 +126,11 @@ class CueRow:
             "lit": self.lit,
             "online": self.online,
         }
+        if self.raw_z is not None:
+            d["raw_z"] = round(self.raw_z, 3)
+        if self.explained_by:
+            d["explained_by"] = self.explained_by
+        return d
 
 
 @dataclass
@@ -145,6 +152,9 @@ class Consensus:
     calibration: dict = field(default_factory=dict)
     message: str = ""      # degradation/status message (spec §8)
     affect: dict = field(default_factory=dict)  # emotion readout (non-voting), see affect.py
+    engine: str = "v2"
+    assessment: dict = field(default_factory=dict)  # honest summary, see assessment.py
+    physio: dict = field(default_factory=dict)      # pulse: bpm, snr_db, quality, wave
 
     def to_dict(self) -> dict:
         return {
@@ -163,4 +173,7 @@ class Consensus:
             "calibration": self.calibration,
             "message": self.message,
             "affect": self.affect,
+            "engine": self.engine,
+            "assessment": self.assessment,
+            "physio": self.physio,
         }

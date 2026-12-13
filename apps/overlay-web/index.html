@@ -100,6 +100,35 @@
     </section>
 
     <section class="col col-side">
+      <div class="card assess-card" aria-labelledby="assess-title">
+        <div class="card-head">
+          <h2 id="assess-title">Assessment</h2>
+          <span id="assess-engine" class="badge">Engine</span>
+        </div>
+        <div class="assess-hero">
+          <canvas id="assess-ring" class="assess-ring" aria-hidden="true"></canvas>
+          <div class="assess-text">
+            <div id="assess-headline" class="assess-headline" data-tone="blue" aria-live="polite">Calibrating</div>
+            <div id="assess-band" class="sub">Learning this person's baseline</div>
+          </div>
+        </div>
+        <div class="quality">
+          <div class="risk-top"><span>Signal quality</span><span id="assess-quality">0%</span></div>
+          <div class="quality-meter"><div id="assess-quality-bar"></div></div>
+        </div>
+        <h3 class="mini-head">What moved</h3>
+        <ul id="assess-drivers" class="drivers"></ul>
+        <div id="assess-explained" class="explained" hidden></div>
+        <div class="pulse-row">
+          <div>
+            <div class="pulse-bpm"><span id="pulse-bpm">—</span><span class="heart" aria-hidden="true"></span></div>
+            <div id="pulse-sub" class="sub">Finding a pulse in the skin colour…</div>
+          </div>
+          <canvas id="pulse-wave" class="pulse-wave" aria-label="Heart rate trace from the camera"></canvas>
+        </div>
+        <p id="assess-caveat" class="caveat">Deviation from this person's own baseline, not proof of lying.</p>
+      </div>
+
       <div class="card status-card">
         <div class="card-head">
           <h2>Consensus</h2>
@@ -149,6 +178,22 @@
         </div>
         <div id="qa-verdict" class="qa-verdict">—</div>
       </div>
+    </section>
+
+    <section class="card timeline-card" aria-labelledby="tl-title">
+      <div class="card-head">
+        <h2 id="tl-title">Signal timeline</h2>
+        <span class="sub">Last 60 seconds. The band is how unsure the reading is.</span>
+      </div>
+      <canvas id="signal-timeline" class="timeline-canvas" aria-label="Deviation, channels and heart rate over the last minute"></canvas>
+    </section>
+
+    <section class="card sphere-card" aria-labelledby="sphere-title">
+      <div class="card-head">
+        <h2 id="sphere-title">Cue sphere</h2>
+        <span class="sub">Drag to turn</span>
+      </div>
+      <canvas id="holo-sphere" class="sphere-canvas" aria-label="Every cue as a point of light, grouped by channel"></canvas>
     </section>
 
     <section class="card polygon-card col-full">
