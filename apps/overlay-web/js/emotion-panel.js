@@ -40,7 +40,8 @@ export class EmotionPanel {
     const P = palette();
     const color = emotionColor(face.dominant, P);
     this.els.label.textContent = EMOTION_NAME[face.dominant] || face.dominant;
-    this.els.sub.textContent = `${Math.round(face.confidence * 100)}% confident · ${this._quadrant(face)}`;
+    const tuned = face.personalized ? " · tuned to this face" : "";
+    this.els.sub.textContent = `${Math.round(face.confidence * 100)}% confident · ${this._quadrant(face)}${tuned}`;
     this.els.orb.style.setProperty("--emotion", color);
     this.els.orb.classList.add("live");
     for (const label of FACE_LABELS) {

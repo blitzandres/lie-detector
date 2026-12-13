@@ -30,6 +30,46 @@ Blitz Engine is a modular, research-driven engine that analyzes live webcam + mi
 
 ---
 
+## Engine v2 (default)
+
+Replaying the overlay on truthful video showed the old engine raising a lie-pattern FLAG on about
+half of all clips, mostly because emotion was read as deception. Engine v2 fixes that before
+adding anything else:
+
+- **Evidence shaping.** Soft cap on any one cue, an 800 ms persistence rule, emotion
+  explain-away against the person's own resting profile, whole-face common-mode removal, and a
+  baseline that only learns from calm frames. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+- **Re-ranked cues.** Each cue is weighted down by how often it fires on truthful speech
+  (`core/fusion/specificity.py`, refit with `scripts/rank_cues.py`).
+- **Emotion tuned to each face.** The face-emotion reading is corrected by the person's resting
+  profile: 43% to 54% correct on CREMA-D clips.
+- **POS pulse.** Heart rate from the POS rPPG method with a signal-to-noise check; no reading
+  is shown when the pulse is not clear.
+- **Honest output.** Every reading comes with a likely range, signal quality, the cues that
+  drove it, the cues an emotion explains away, and the published accuracy ceiling. It never says
+  "lie".
+- **New interface.** Confidence ring with its uncertainty band, a live 60-second signal timeline
+  (score, channels, pulse), a holographic 3D cue sphere you can turn, and a live pulse trace.
+
+Measured with the backtest harness (`python -m backtest.compare`) on 1,574 truthful acted
+CREMA-D clips from 30 people, face emotion fed in. Intervals resample whole people.
+
+| Measure | Engine v1 | Engine v2 |
+|---|---|---|
+| Truthful clips with a false lie flag | 48.4% (41.7–54.8) | 0.0% |
+| Risk rises with the acted emotion (AUC, 0.5 = not at all) | 0.64 | 0.53 |
+| Planted sustained change vs clean clips (AUC, 15 held-out people) | 0.55 | 0.60 |
+| Word cues flag real lies / true messages (Diplomacy, 17,289 messages) | 2.6% / 1.0% | 2.6% / 1.0% |
+
+v2 asks for two independent channels to agree before it shows FLAG, so a change in one
+channel alone (say, a sustained lip press) shows as WATCH and a higher risk, not a verdict.
+None of these clips contains a real lie: they measure false alarms and sensitivity, not
+lie-catching accuracy. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
+Set `BLITZ_OVERLAY_ENGINE=v1` to compare against the original rules.
+
+---
+
 ## 📚 Planning Phase Documentation
 
 All planning artifacts consolidated in [`planning/`](planning/) folder:

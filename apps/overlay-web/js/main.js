@@ -15,6 +15,9 @@ import { ThemeController } from "./theme.js";
 import { FaceEmotion } from "./emotion-face.js";
 import { VoiceStream } from "./voice-stream.js";
 import { EmotionPanel } from "./emotion-panel.js";
+import { AssessmentCard } from "./confidence-ring.js";
+import { SignalTimeline } from "./signal-timeline.js";
+import { HoloSphere } from "./holo-sphere.js";
 
 const $ = (id) => document.getElementById(id);
 new ThemeController([...document.querySelectorAll('.segmented[aria-label="Appearance"] button')]);
@@ -67,6 +70,14 @@ const emotionPanel = new EmotionPanel({
   chip: $("emo-chip"), chipLabel: $("emo-chip-label"), chipDot: $("emo-chip-dot"),
 });
 faceEmotion.onState = (s) => emotionPanel.setModelState(s);
+const assessment = new AssessmentCard({
+  ring: $("assess-ring"), headline: $("assess-headline"), band: $("assess-band"),
+  quality: $("assess-quality"), qualityBar: $("assess-quality-bar"), drivers: $("assess-drivers"),
+  explained: $("assess-explained"), caveat: $("assess-caveat"), engine: $("assess-engine"),
+  bpm: $("pulse-bpm"), bpmSub: $("pulse-sub"), pulse: $("pulse-wave"),
+});
+const timeline = new SignalTimeline($("signal-timeline"));
+const sphere = new HoloSphere($("holo-sphere"));
 let voiceStream = null;
 let _sensitivity = 0;
 document.getElementById("sens").addEventListener("input", (e) => {
@@ -83,6 +94,9 @@ const ws = new WsClient(wsUrl, (c) => {
   cuePolygon.setConsensus(c);
   calibration.setConsensus(c);
   emotionPanel.setAffect(c.affect);
+  assessment.setConsensus(c);
+  timeline.setConsensus(c);
+  sphere.setConsensus(c);
   bellPlayer.handle(c.bell);
   enneagram.setTrust(bellPlayer.trust());
   trustEl.textContent =
@@ -123,6 +137,9 @@ async function start() {
   enneagram.start();
   cuePolygon.start();
   emotionPanel.start();
+  assessment.start();
+  timeline.start();
+  sphere.start();
   const config = await loadConfig();
   const face = config.face_emotion || {};
   // Model download (~16 MB, cached by the browser) must never block the camera or the overlay.

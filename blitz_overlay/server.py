@@ -72,6 +72,7 @@ def create_app(config: OverlayConfig | None = None,
             log_dir=config.log_dir,
             content_judge=_make_content_judge(),
             voice_emotion=voice_emotion,
+            engine=config.engine,
         )
         voice_busy = False
         voice_tasks: set[asyncio.Task] = set()   # keep references so tasks aren't GC'd mid-run

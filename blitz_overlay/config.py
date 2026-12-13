@@ -39,6 +39,7 @@ class OverlayConfig:
     face_emotion: bool = True
     face_emotion_model_url: str = FACE_EMOTION_MODEL_URL
     models_dir: str = "models"
+    engine: str = "v2"  # "v2" evidence-shaped engine (default) or "v1" for the original rules
 
     @classmethod
     def from_env(cls) -> OverlayConfig:
@@ -53,4 +54,5 @@ class OverlayConfig:
             face_emotion=os.environ.get("BLITZ_OVERLAY_FACE_EMOTION", "1") == "1",
             face_emotion_model_url=os.environ.get("BLITZ_OVERLAY_FACE_EMOTION_MODEL_URL", FACE_EMOTION_MODEL_URL),
             models_dir=os.environ.get("BLITZ_OVERLAY_MODELS_DIR", "models"),
+            engine=os.environ.get("BLITZ_OVERLAY_ENGINE", "v2"),
         )

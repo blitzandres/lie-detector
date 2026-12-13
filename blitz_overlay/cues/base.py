@@ -51,6 +51,25 @@ class CueDetector(ABC):
         """
         return max(0.0, min(1.0, frame.confidence))
 
+    def event(self, frame: FeatureFrame, value: float, directed_z: float) -> CueEvent | None:
+        """Build the CueEvent for an already-scored measurement (engine v2 path), or None."""
+        if directed_z < self.z_threshold:
+            return None
+        return CueEvent(
+            cue_id=self.cue_id,
+            modality=self.modality,
+            timestamp_ms=frame.ts,
+            phase=Phase.RESPONSE,
+            raw_value=float(value),
+            z_score=directed_z,
+            llr=0.0,
+            quality=self.quality(frame),
+            question_id="live",
+            region=self.region,
+            effect_size_d=self.effect_size_d,
+            reliability_tier=self.reliability_tier,
+        )
+
     def update(self, frame: FeatureFrame, baseline: RollingBaseline,
                value: float | None = None) -> CueEvent | None:
         """Read frame, normalize against baseline (read-only), emit CueEvent or None."""

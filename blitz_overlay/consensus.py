@@ -12,8 +12,14 @@ WATCH_RISK = 0.45  # risk above this (but not a FLAG) shows WATCH
 
 
 class ConsensusBuilder:
-    def __init__(self, gate_threshold: float = 0.65):
+    def __init__(self, gate_threshold: float = 0.65, require_breadth: bool = False):
         self.gate_threshold = gate_threshold
+        self.require_breadth = require_breadth  # engine v2: weak lone cues can't vote
+
+    def fuse(self, cues) -> dict:
+        # Engine v2 also applies the measured specificity table (core/fusion/specificity.py).
+        return fuse_by_family(cues, require_breadth=self.require_breadth,
+                              use_specificity=self.require_breadth)
 
     def build(self, cues, calibrating: bool, ts: int, regions: dict[str, str],
               message: str = "",
@@ -21,7 +27,7 @@ class ConsensusBuilder:
               family_activity: dict[str, float] | None = None,
               cue_rows=None, convergence=None, bell=None, calibration=None,
               affect=None) -> Consensus:
-        fused = fuse_by_family(cues)
+        fused = self.fuse(cues)
         gate = two_gate(fused, threshold=self.gate_threshold)
         risk = fused["posterior"]
         votes = fused.get("family_votes", {})

@@ -37,6 +37,15 @@ FACE_STALE_MS = 1500     # no face reading for this long -> face affect unavaila
 VOICE_STALE_MS = 8000    # voice readings are per utterance, so they stay valid longer
 SMOOTH_TAU_MS = 450.0    # EMA time constant for the face readout (keeps the UI calm)
 CONFIDENT = 0.40         # dominant probability needed before we call a congruence verdict
+# Personal calibration (engine v2): divide each class by the person's resting probability to the
+# power PERSONAL_ALPHA and renormalize (a prior correction for label shift). A resting face that
+# the model reads as "sad" or "contempt" stops being reported as sad all session. Measured on
+# CREMA-D clip readings (30 actors, 2,265 clips), half of each actor's neutral clips as
+# calibration: 8-way accuracy 43.2% -> 54.4% (actors 1016-1030 held out: 42.9% -> 51.5%).
+# See docs/EVIDENCE.md.
+PERSONAL_ALPHA = 0.5
+PERSONAL_MIN_READINGS = 10
+PERSONAL_FLOOR = 0.02    # resting probabilities below this are treated as this
 
 NOTE = "Emotion readout only — an emotion is not a sign of deception on its own."
 
@@ -112,6 +121,24 @@ class AffectTracker:
         self._voice: dict[str, float] | None = None
         self._voice_ts: int | None = None
         self._voice_model: str = ""
+        self._rest_sum: dict[str, float] = {}
+        self._rest_n = 0
+        self.calibrating = False   # set by the session; while True, face readings teach the rest profile
+
+    # ── personal calibration ────────────────────────────────────────────────
+    def rest_profile(self) -> dict[str, float] | None:
+        if self._rest_n < PERSONAL_MIN_READINGS:
+            return None
+        return {k: v / self._rest_n for k, v in self._rest_sum.items()}
+
+    def personalize(self, probs: dict[str, float]) -> dict[str, float]:
+        rest = self.rest_profile()
+        if not rest:
+            return dict(probs)
+        w = {k: probs[k] / max(PERSONAL_FLOOR, rest.get(k, PERSONAL_FLOOR)) ** PERSONAL_ALPHA
+             for k in probs}
+        total = sum(w.values()) or 1.0
+        return {k: v / total for k, v in w.items()}
 
     # ── inputs ──────────────────────────────────────────────────────────────
     def update_face(self, ts: int, affect: dict | None) -> None:
@@ -120,6 +147,10 @@ class AffectTracker:
         probs = normalize_probs(affect.get("probs"), FACE_LABELS)
         if probs is None:
             return
+        if self.calibrating:
+            for k, v in probs.items():
+                self._rest_sum[k] = self._rest_sum.get(k, 0.0) + v
+            self._rest_n += 1
         valence = _clamp(affect.get("valence"))
         arousal = _clamp(affect.get("arousal"))
         stale = self._face_ts is None or ts - self._face_ts > FACE_STALE_MS or ts < self._face_ts
@@ -151,12 +182,15 @@ class AffectTracker:
     def snapshot(self, ts: int, voice_enabled: bool = False) -> dict:
         face = {"available": False}
         if self._face is not None and self._face_ts is not None and 0 <= ts - self._face_ts <= FACE_STALE_MS:
-            label, conf = _dominant(self._face)
+            shown = self.personalize(self._face)
+            label, conf = _dominant(shown)
             face = {
                 "available": True,
                 "dominant": label,
                 "confidence": round(conf, 3),
-                "probs": {k: round(v, 3) for k, v in self._face.items()},
+                "probs": {k: round(v, 3) for k, v in shown.items()},
+                "raw_probs": {k: round(v, 3) for k, v in self._face.items()},
+                "personalized": self.rest_profile() is not None,
                 "valence": None if self._valence is None else round(self._valence, 3),
                 "arousal": None if self._arousal is None else round(self._arousal, 3),
                 "model": self._face_model,
