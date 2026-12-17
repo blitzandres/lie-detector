@@ -16,3 +16,6 @@ logs/
 # Downloaded model weights (fetched at runtime, never committed)
 models/
 *.onnx
+
+# research-stack UI: node_modules is a local install or symlink
+blitz_research/ui/node_modules

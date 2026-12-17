@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Blitz research view</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #1b1c1f; }
+  #c { position: absolute; left: 0; top: 0; }
+  #pane { position: absolute; left: 1584px; top: 164px; width: 312px; }
+  :root {
+    --tp-base-background-color: #24262a;
+    --tp-base-shadow-color: transparent;
+    --tp-container-background-color: #2c2f34;
+    --tp-label-foreground-color: #9ea3aa;
+    --tp-monitor-background-color: #1f2124;
+    --tp-monitor-foreground-color: #e6e8eb;
+    --tp-groove-foreground-color: #34373c;
+    --tp-blade-value-width: 150px;
+    --tp-base-font-family: "DejaVu Sans Mono", monospace;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<div id="pane"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "blitz-research-ui",
+  "private": true,
+  "type": "module",
+  "description": "1920x1080 analysis view (canvas + Tweakpane), rendered frame by frame in headless Chrome",
+  "dependencies": {
+    "puppeteer": "26.2.0",
+    "tweakpane": "4.0.5"
+  }
+}
